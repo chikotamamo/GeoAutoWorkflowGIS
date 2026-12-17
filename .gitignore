@@ -1,0 +1,17 @@
+bin/
+obj/
+output/
+engine_bin/
+.vs/
+*.pdb
+*.user
+*.suo
+*.lock
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+cos_credentials.json
+*.pem
+*.key

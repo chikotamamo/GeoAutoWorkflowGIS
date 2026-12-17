@@ -1,0 +1,10 @@
+affine
+certifi
+cos-python-sdk-v5
+fiona
+numpy
+pyproj
+rasterio
+requests
+shapely
+# Optional GEE export: earthengine-api

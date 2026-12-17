@@ -1,0 +1,431 @@
+{
+  "dataset": "High-resolution (1 km) Köppen-Geiger maps for 1901–2099 (Beck et al., 2023, Scientific Data 10, 724)",
+  "doi": "10.1038/s41597-023-02549-6",
+  "period": "1991-2020 (historical observed 30-year climatology normal)",
+  "native_resolution_deg": 0.008333333333333333,
+  "aligned_resolution_deg": 0.0002777777777777778,
+  "resampling": "nearest",
+  "nodata": 0,
+  "classes": [
+    {
+      "value": 1,
+      "major": 1,
+      "major_zh": "A 热带",
+      "symbol": "Af",
+      "description_en": "Tropical, rainforest",
+      "description_zh": "热带雨林气候",
+      "hex": "#0000ff",
+      "rgb": [
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "value": 2,
+      "major": 1,
+      "major_zh": "A 热带",
+      "symbol": "Am",
+      "description_en": "Tropical, monsoon",
+      "description_zh": "热带季风气候",
+      "hex": "#0078ff",
+      "rgb": [
+        0,
+        120,
+        255
+      ]
+    },
+    {
+      "value": 3,
+      "major": 1,
+      "major_zh": "A 热带",
+      "symbol": "Aw",
+      "description_en": "Tropical, savannah",
+      "description_zh": "热带草原气候",
+      "hex": "#46aafa",
+      "rgb": [
+        70,
+        170,
+        250
+      ]
+    },
+    {
+      "value": 4,
+      "major": 2,
+      "major_zh": "B 干旱带",
+      "symbol": "BWh",
+      "description_en": "Arid, desert, hot",
+      "description_zh": "热带沙漠气候（炎热干旱沙漠）",
+      "hex": "#ff0000",
+      "rgb": [
+        255,
+        0,
+        0
+      ]
+    },
+    {
+      "value": 5,
+      "major": 2,
+      "major_zh": "B 干旱带",
+      "symbol": "BWk",
+      "description_en": "Arid, desert, cold",
+      "description_zh": "温带沙漠气候（寒冷干旱沙漠）",
+      "hex": "#ff9696",
+      "rgb": [
+        255,
+        150,
+        150
+      ]
+    },
+    {
+      "value": 6,
+      "major": 2,
+      "major_zh": "B 干旱带",
+      "symbol": "BSh",
+      "description_en": "Arid, steppe, hot",
+      "description_zh": "热带草原/半干旱气候（炎热半干旱）",
+      "hex": "#f5a500",
+      "rgb": [
+        245,
+        165,
+        0
+      ]
+    },
+    {
+      "value": 7,
+      "major": 2,
+      "major_zh": "B 干旱带",
+      "symbol": "BSk",
+      "description_en": "Arid, steppe, cold",
+      "description_zh": "温带草原/半干旱气候（寒冷半干旱）",
+      "hex": "#ffdc64",
+      "rgb": [
+        255,
+        220,
+        100
+      ]
+    },
+    {
+      "value": 8,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Csa",
+      "description_en": "Temperate, dry summer, hot summer",
+      "description_zh": "热夏地中海气候（夏干热夏）",
+      "hex": "#ffff00",
+      "rgb": [
+        255,
+        255,
+        0
+      ]
+    },
+    {
+      "value": 9,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Csb",
+      "description_en": "Temperate, dry summer, warm summer",
+      "description_zh": "暖夏地中海气候（夏干暖夏）",
+      "hex": "#c8c800",
+      "rgb": [
+        200,
+        200,
+        0
+      ]
+    },
+    {
+      "value": 10,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Csc",
+      "description_en": "Temperate, dry summer, cold summer",
+      "description_zh": "冷夏地中海气候（夏干冷夏）",
+      "hex": "#969600",
+      "rgb": [
+        150,
+        150,
+        0
+      ]
+    },
+    {
+      "value": 11,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cwa",
+      "description_en": "Temperate, dry winter, hot summer",
+      "description_zh": "亚热带季风气候（冬干热夏）",
+      "hex": "#96ff96",
+      "rgb": [
+        150,
+        255,
+        150
+      ]
+    },
+    {
+      "value": 12,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cwb",
+      "description_en": "Temperate, dry winter, warm summer",
+      "description_zh": "亚热带高原季风气候（冬干暖夏）",
+      "hex": "#64c864",
+      "rgb": [
+        100,
+        200,
+        100
+      ]
+    },
+    {
+      "value": 13,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cwc",
+      "description_en": "Temperate, dry winter, cold summer",
+      "description_zh": "亚热带高山冷夏气候（冬干冷夏）",
+      "hex": "#329632",
+      "rgb": [
+        50,
+        150,
+        50
+      ]
+    },
+    {
+      "value": 14,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cfa",
+      "description_en": "Temperate, no dry season, hot summer",
+      "description_zh": "亚热带湿润气候（无干季热夏）",
+      "hex": "#c8ff50",
+      "rgb": [
+        200,
+        255,
+        80
+      ]
+    },
+    {
+      "value": 15,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cfb",
+      "description_en": "Temperate, no dry season, warm summer",
+      "description_zh": "温带海洋性气候（无干季暖夏）",
+      "hex": "#64ff50",
+      "rgb": [
+        100,
+        255,
+        80
+      ]
+    },
+    {
+      "value": 16,
+      "major": 3,
+      "major_zh": "C 温带/亚热带",
+      "symbol": "Cfc",
+      "description_en": "Temperate, no dry season, cold summer",
+      "description_zh": "副极地海洋性气候（无干季冷夏）",
+      "hex": "#32c800",
+      "rgb": [
+        50,
+        200,
+        0
+      ]
+    },
+    {
+      "value": 17,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dsa",
+      "description_en": "Cold, dry summer, hot summer",
+      "description_zh": "夏干热夏大陆性气候",
+      "hex": "#ff00ff",
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    },
+    {
+      "value": 18,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dsb",
+      "description_en": "Cold, dry summer, warm summer",
+      "description_zh": "夏干暖夏大陆性气候",
+      "hex": "#c800c8",
+      "rgb": [
+        200,
+        0,
+        200
+      ]
+    },
+    {
+      "value": 19,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dsc",
+      "description_en": "Cold, dry summer, cold summer",
+      "description_zh": "夏干冷夏亚寒带气候",
+      "hex": "#963296",
+      "rgb": [
+        150,
+        50,
+        150
+      ]
+    },
+    {
+      "value": 20,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dsd",
+      "description_en": "Cold, dry summer, very cold winter",
+      "description_zh": "夏干极寒亚寒带气候",
+      "hex": "#966496",
+      "rgb": [
+        150,
+        100,
+        150
+      ]
+    },
+    {
+      "value": 21,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dwa",
+      "description_en": "Cold, dry winter, hot summer",
+      "description_zh": "温带季风气候（冬干热夏）",
+      "hex": "#aaafff",
+      "rgb": [
+        170,
+        175,
+        255
+      ]
+    },
+    {
+      "value": 22,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dwb",
+      "description_en": "Cold, dry winter, warm summer",
+      "description_zh": "温带季风气候（冬干暖夏）",
+      "hex": "#5a78dc",
+      "rgb": [
+        90,
+        120,
+        220
+      ]
+    },
+    {
+      "value": 23,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dwc",
+      "description_en": "Cold, dry winter, cold summer",
+      "description_zh": "亚寒带季风气候（冬干冷夏）",
+      "hex": "#4b50b4",
+      "rgb": [
+        75,
+        80,
+        180
+      ]
+    },
+    {
+      "value": 24,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dwd",
+      "description_en": "Cold, dry winter, very cold winter",
+      "description_zh": "极寒冬干亚寒带气候",
+      "hex": "#320087",
+      "rgb": [
+        50,
+        0,
+        135
+      ]
+    },
+    {
+      "value": 25,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dfa",
+      "description_en": "Cold, no dry season, hot summer",
+      "description_zh": "湿润热夏大陆性气候",
+      "hex": "#00ffff",
+      "rgb": [
+        0,
+        255,
+        255
+      ]
+    },
+    {
+      "value": 26,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dfb",
+      "description_en": "Cold, no dry season, warm summer",
+      "description_zh": "湿润暖夏大陆性气候",
+      "hex": "#37c8ff",
+      "rgb": [
+        55,
+        200,
+        255
+      ]
+    },
+    {
+      "value": 27,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dfc",
+      "description_en": "Cold, no dry season, cold summer",
+      "description_zh": "亚寒带针叶林气候（无干季冷夏）",
+      "hex": "#007d7d",
+      "rgb": [
+        0,
+        125,
+        125
+      ]
+    },
+    {
+      "value": 28,
+      "major": 4,
+      "major_zh": "D 冷温带/亚寒带",
+      "symbol": "Dfd",
+      "description_en": "Cold, no dry season, very cold winter",
+      "description_zh": "极寒大陆性亚寒带气候",
+      "hex": "#00465f",
+      "rgb": [
+        0,
+        70,
+        95
+      ]
+    },
+    {
+      "value": 29,
+      "major": 5,
+      "major_zh": "E 极地/高山",
+      "symbol": "ET",
+      "description_en": "Polar, tundra",
+      "description_zh": "苔原/高山寒带气候",
+      "hex": "#b2b2b2",
+      "rgb": [
+        178,
+        178,
+        178
+      ]
+    },
+    {
+      "value": 30,
+      "major": 5,
+      "major_zh": "E 极地/高山",
+      "symbol": "EF",
+      "description_en": "Polar, frost",
+      "description_zh": "冰原/高山永久冰雪气候",
+      "hex": "#666666",
+      "rgb": [
+        102,
+        102,
+        102
+      ]
+    }
+  ]
+}

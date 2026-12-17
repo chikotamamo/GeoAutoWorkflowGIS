@@ -1,0 +1,129 @@
+{
+  "dataset": "ESA WorldCover 10m v200 (2021), aggregated to 30m via mode",
+  "gee_asset": "ESA/WorldCover/v200",
+  "year": 2021,
+  "nodata": 0,
+  "classes": [
+    {
+      "value": 10,
+      "name_en": "Tree cover",
+      "name_zh": "林地 / 树木覆盖",
+      "hex": "#006400",
+      "rgb": [
+        0,
+        100,
+        0
+      ]
+    },
+    {
+      "value": 20,
+      "name_en": "Shrubland",
+      "name_zh": "灌木地",
+      "hex": "#ffbb22",
+      "rgb": [
+        255,
+        187,
+        34
+      ]
+    },
+    {
+      "value": 30,
+      "name_en": "Grassland",
+      "name_zh": "草地",
+      "hex": "#ffff4c",
+      "rgb": [
+        255,
+        255,
+        76
+      ]
+    },
+    {
+      "value": 40,
+      "name_en": "Cropland",
+      "name_zh": "耕地",
+      "hex": "#f096ff",
+      "rgb": [
+        240,
+        150,
+        255
+      ]
+    },
+    {
+      "value": 50,
+      "name_en": "Built-up",
+      "name_zh": "建设用地 / 不透水面",
+      "hex": "#fa0000",
+      "rgb": [
+        250,
+        0,
+        0
+      ]
+    },
+    {
+      "value": 60,
+      "name_en": "Bare / sparse vegetation",
+      "name_zh": "裸地 / 稀疏植被",
+      "hex": "#b4b4b4",
+      "rgb": [
+        180,
+        180,
+        180
+      ]
+    },
+    {
+      "value": 70,
+      "name_en": "Snow and ice",
+      "name_zh": "冰雪覆盖",
+      "hex": "#f0f0f0",
+      "rgb": [
+        240,
+        240,
+        240
+      ]
+    },
+    {
+      "value": 80,
+      "name_en": "Permanent water bodies",
+      "name_zh": "永久水体",
+      "hex": "#0064c8",
+      "rgb": [
+        0,
+        100,
+        200
+      ]
+    },
+    {
+      "value": 90,
+      "name_en": "Herbaceous wetland",
+      "name_zh": "草本湿地",
+      "hex": "#0096a0",
+      "rgb": [
+        0,
+        150,
+        160
+      ]
+    },
+    {
+      "value": 95,
+      "name_en": "Mangroves",
+      "name_zh": "红树林",
+      "hex": "#00cf75",
+      "rgb": [
+        0,
+        207,
+        117
+      ]
+    },
+    {
+      "value": 100,
+      "name_en": "Moss and lichen",
+      "name_zh": "苔藓和地衣",
+      "hex": "#fae6a0",
+      "rgb": [
+        250,
+        230,
+        160
+      ]
+    }
+  ]
+}

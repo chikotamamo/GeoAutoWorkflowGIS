@@ -1,0 +1,12 @@
+{
+  "pipeline": "china-extract",
+  "source_mode": "local",
+  "aoi": {
+    "mode": "admin",
+    "code": "513322",
+    "level": "county",
+    "name": "泸定县"
+  },
+  "resolution_m": 100,
+  "output_dir": "../../output/runs/luding"
+}

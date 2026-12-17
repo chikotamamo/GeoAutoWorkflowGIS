@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.0",
+  "dataset_version": "luding-513322-20261203-v1",
+  "scope": "pilot",
+  "grid_crs": "EPSG:4326",
+  "native_resolution_deg": 0.0002777777777777778,
+  "pilot_aoi": {
+    "pilot_pac": 513322,
+    "province": "四川省",
+    "city": "甘孜藏族羌族自治州",
+    "county": "泸定县",
+    "year": 2021,
+    "bounds_snapped": [
+      101.775,
+      29.40833333333333,
+      102.40833333333333,
+      30.141666666666666
+    ],
+    "width": 2280,
+    "height": 2640,
+    "crs": "EPSG:4326",
+    "crs_transform": [
+      0.0002777777777777778,
+      0.0,
+      101.775,
+      0.0,
+      -0.0002777777777777778,
+      30.141666666666666
+    ]
+  },
+  "factors": {
+    "dem": {
+      "year": "static_2024_1",
+      "kind": "continuous",
+      "dtype": "int16",
+      "nodata": -32768,
+      "scale_factor": 1.0,
+      "offset": 0.0,
+      "unit": "m",
+      "url": "cog/dem_30m_cog.tif",
+      "width": 2280,
+      "height": 2640,
+      "bounds": [
+        101.775,
+        29.408333333333275,
+        102.40833333333339,
+        30.141666666666666
+      ],
+      "overviews": 3,
+      "sha256": "0c9f164dfc6a7b84e5c945d40a67f200f77d0a0b506792c4a1afe4ea3b53069a",
+      "size_bytes": 7196331
+    },
+    "slope": {
+      "year": "static_2024_1",
+      "kind": "continuous",
+      "dtype": "uint16",
+      "nodata": 65535,
+      "scale_factor": 0.1,
+      "offset": 0.0,
+      "unit": "deg",
+      "url": "cog/slope_x10_30m_cog.tif",
+      "width": 2280,
+      "height": 2640,
+      "bounds": [
+        101.775,
+        29.408333333333275,
+        102.40833333333339,
+        30.141666666666666
+      ],
+      "overviews": 3,
+      "sha256": "4d1a4620ae7a873c5a62c196a0824412a7e62bfea1768c554131733680790594",
+      "size_bytes": 10345069
+    },
+    "ndvi": {
+      "year": 2021,
+      "kind": "continuous",
+      "dtype": "int16",
+      "nodata": -32768,
+      "scale_factor": 0.0001,
+      "offset": 0.0,
+      "unit": "index",
+      "url": "cog/ndvi_2021_x10000_30m_cog.tif",
+      "width": 2280,
+      "height": 2640,
+      "bounds": [
+        101.775,
+        29.408333333333275,
+        102.40833333333339,
+        30.141666666666666
+      ],
+      "overviews": 3,
+      "sha256": "f1edcff36ad5e043c731f44261beb789d0041c78a9e5d076470a64cb39ff0ed7",
+      "size_bytes": 12232954
+    },
+    "landcover": {
+      "year": 2021,
+      "kind": "categorical",
+      "dtype": "uint8",
+      "nodata": 0,
+      "scale_factor": 1.0,
+      "offset": 0.0,
+      "unit": "class",
+      "class_table": "tables/ESA_WorldCover_v200_2021.json",
+      "url": "cog/lulc_2021_30m_cog.tif",
+      "width": 2280,
+      "height": 2640,
+      "bounds": [
+        101.775,
+        29.408333333333275,
+        102.40833333333339,
+        30.141666666666666
+      ],
+      "overviews": 3,
+      "sha256": "cb0d4bc1c7ae0d2f71b1a3194bc4d0ce7c0b4e728ccab04c11ad0b8ea2193f70",
+      "size_bytes": 896136
+    },
+    "climate": {
+      "year": "1991-2020",
+      "kind": "categorical",
+      "dtype": "uint8",
+      "nodata": 0,
+      "scale_factor": 1.0,
+      "offset": 0.0,
+      "unit": "class",
+      "class_table": "tables/Koppen_Geiger_Beck2023.json",
+      "url": "cog/climate_koppen_30m_cog.tif",
+      "width": 2280,
+      "height": 2640,
+      "bounds": [
+        101.775,
+        29.408333333333275,
+        102.40833333333339,
+        30.141666666666666
+      ],
+      "overviews": 3,
+      "sha256": "e2e5b61c254e941c5d7f8f93182606af030104a432c28f4f7c91c3d37c93e68c",
+      "size_bytes": 73595
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "DataSourceMode": "local",
+  "LocalBundleDir": "",
+  "CosPublicBaseUrl": "",
+  "CosCredFile": "",
+  "CosPrefix": "china/china-dual-scale-2021-v1",
+  "RemoteManifestUrl": "",
+  "PythonExePath": "",
+  "ProjLibDir": "",
+  "EngineScriptPath": "engine\\workflow_cli.py",
+  "EcoEngineDir": "",
+  "OutputRootDir": "output\\runs",
+  "CacheDir": "output\\cache"
+}
