@@ -1,3 +1,16 @@
+"""遥感影像批量预处理与 NDVI 计算流水线（rs_preprocess.py）。
+
+【所属模块与职责】实现“遥感批量预处理与 NDVI”手动批处理流程：自动扫描单波段/多波段影像分组为景，
+  执行 Landsat QA_PIXEL 或 Sentinel-2 SCL 云掩膜、反射率缩放、重投影对齐至统一 AOI 网格、
+  NDVI 计算与统计，并维护支持增量跳过（skip_existing）的 manifest.json / manifest.csv。
+【上游谁调用本文件】由 engine\\workflow_cli.py 在 pipeline=rs-preprocess 时调用。
+【本文件向下调用谁】复用 common.py 的 build_grid / write_raster / write_csv / write_json；
+  当启用云端导出时按需导入同目录 gee_export.export_scene()。
+【核心运行流程】1.构建统一目标投影网格并扫描本地影像（可选叠加 GEE 合成下载）
+  → 2.逐景识别波段与 QA 云掩膜，双线性重采样对齐至目标网格 → 3.计算 NDVI 并写出 GeoTIFF 与统计 JSON
+  → 4.合并写入增量 manifest 并向 WorkflowResult 返回全部图层与指标。
+"""
+
 from __future__ import annotations
 
 import csv
@@ -55,6 +68,7 @@ def select_inputs(config: dict, output_dir: Path) -> list[Path]:
 
 
 def collect_scenes(paths: list[Path]) -> tuple[dict[str, list[Band]], dict[str, str]]:
+    """将待处理影像路径按文件名规则聚合为多景波段列表（兼容单波段拆文件与多波段合文件）。"""
     scenes: dict[str, list[Band]] = {}
     errors: dict[str, str] = {}
     parents: dict[str, Path] = {}
@@ -193,6 +207,7 @@ def ndvi_indices(config: dict, names: list[str]) -> tuple[int, int]:
 
 
 def calculate_ndvi(red: np.ndarray, nir: np.ndarray, clip: bool = True) -> np.ndarray:
+    """按 (NIR - Red) / (NIR + Red) 计算 NDVI，分母为零或无效像元置 NaN 并可选裁剪至 [-1, 1]。"""
     denominator = nir + red
     valid = np.isfinite(red) & np.isfinite(nir) & (denominator != 0)
     values = np.full(red.shape, np.nan, dtype=np.float32)
@@ -270,6 +285,7 @@ def _process_scene(config: dict, grid: Grid, bounds_mask: np.ndarray, bands: lis
 
 
 def run(config: dict, result: WorkflowResult) -> None:
+    """遥感批量预处理流水线入口：完成网格对齐、云掩膜、缩放、NDVI 统计与增量清单合并。"""
     grid = build_grid(config)
     result.metrics.extend(metric("grid", key, value) for key, value in grid.describe().items())
     paths = select_inputs(config, result.run_dir)

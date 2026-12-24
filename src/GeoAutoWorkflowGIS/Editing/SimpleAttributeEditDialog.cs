@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：Editing\SimpleAttributeEditDialog.cs
+ * 【所属模块与职责】单要素简易属性编辑对话框，仅展示当前要素可编辑且非 OID/GlobalID/几何的业务字段，
+ *   并在回写前按字段数据类型完成解析与 ArcObjects 字段合法性校验。
+ * 【上游谁调用本文件】由 Editing\EngineEditService.Attributes() 在用户点击“数据编辑 → 编辑属性...”时调用。
+ * 【本文件向下调用谁】复用 ProjectDialogs.cs 中的 FieldSelectionDialog.IsVisibleField() 过滤字段，
+ *   调用 ArcObjects IField.CheckValue() 与 IFeature.Store() 持久化修改。
+ * 【核心运行流程】1.列出当前选中要素全部可编辑字段及原值 → 2.用户在表格内修改单元格
+ *   → 3.仅对发生变更的字段执行类型转换与 CheckValue 校验 → 4.调用 feature.Store() 在编辑事务内提交。
+ * ============================================================================ */
+
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -5,6 +16,9 @@ using ESRI.ArcGIS.Geodatabase;
 
 namespace GeoAutoWorkflowGIS.Editing
 {
+    /// <summary>
+    /// 单个矢量要素的可编辑属性表编辑对话框。
+    /// </summary>
     internal sealed class SimpleAttributeEditDialog : Form
     {
         private readonly DataGridView grid = new DataGridView();
@@ -38,6 +52,9 @@ namespace GeoAutoWorkflowGIS.Editing
             CancelButton = cancel;
         }
 
+        /// <summary>
+        /// 仅将发生修改的单元格按目标字段类型转换、校验并写回要素。
+        /// </summary>
         internal void Store(IFeature feature)
         {
             grid.EndEdit();

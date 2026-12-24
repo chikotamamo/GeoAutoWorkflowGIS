@@ -1,4 +1,17 @@
-﻿using System;
+﻿/* ============================================================================
+ * 文件名：ProjectDialogs.cs
+ * 【所属模块与职责】通用业务对话框与表格读写工具集合，集中包含图层列表项封装、SQL 查询框、
+ *   字段选择框、分类统计参数框、CSV/DBF 文件读取器以及带柱状图的表格查看/导出窗口。
+ * 【上游谁调用本文件】主要由 Form1.cs（打开数据表、属性表、SQL 查询、分类统计）调用；
+ *   FieldSelectionDialog、LayerListItem 和 TableViewDialog.WriteCsv 亦被 DataQualityCheckDialog、
+ *   Editing\SimpleAttributeEditDialog 复用。
+ * 【本文件向下调用谁】调用 ArcObjects IMap / IFeatureLayer / ShapefileWorkspaceFactory 读取图层字段与 DBF 表，
+ *   调用 Microsoft.VisualBasic.FileIO.TextFieldParser 解析 CSV，调用 WinForms Chart 绘制柱状图。
+ * 【核心运行流程】1.弹出对应参数对话框完成图层/字段/SQL 校验 → 2.读取属性或 CSV/DBF 生成 DataTable
+ *   → 3.在 TableViewDialog 中展示表格或柱状图 → 4.按 UTF-8 BOM 安全导出 CSV。
+ * ============================================================================ */
+
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -493,8 +506,14 @@ namespace GeoAutoWorkflowGIS
         }
     }
 
+    /// <summary>
+    /// 外部表格文件读取工具（支持 CSV 自动识别 UTF-8/GBK 与 DBF 属性表）。
+    /// </summary>
     internal static class TableFileReader
     {
+        /// <summary>
+        /// 按扩展名读取 CSV 或 DBF 文件并转为 DataTable。
+        /// </summary>
         public static DataTable Read(string path)
         {
             string extension = Path.GetExtension(path).ToLowerInvariant();
@@ -531,6 +550,9 @@ namespace GeoAutoWorkflowGIS
             return table;
         }
 
+        /// <summary>
+        /// 利用 ArcObjects ShapefileWorkspaceFactory 读取 DBF 表格中的可见字段。
+        /// </summary>
         private static DataTable ReadDbf(string path)
         {
             Type type = Type.GetTypeFromProgID("esriDataSourcesFile.ShapefileWorkspaceFactory", true);

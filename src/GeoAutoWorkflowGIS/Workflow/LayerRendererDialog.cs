@@ -1,3 +1,15 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\LayerRendererDialog.cs
+ * 【所属模块与职责】统一图层渲染配置对话框，支持矢量与栅格的唯一值渲染、分级色彩、点密度渲染和栅格灰度拉伸，
+ *   并在入口处严格拦截不兼容组合（如浮点栅格禁用唯一值、点密度仅限面图层）。
+ * 【上游谁调用本文件】由 Form1 顶部“图层渲染”菜单与目录右键“渲染”子菜单通过 OpenLayerRenderer() 调用；
+ *   静态工具方法 Supports()、IsIntegerRaster()、ApplyRasterGraduated() 亦被 Form1、CategoryStatistics、RasterAutoLoader 复用。
+ * 【本文件向下调用谁】调用 ArcObjects 各类 Renderer 接口；整型栅格无 VAT 表时复用 CategoryStatistics.Frequencies()；
+ *   灰度拉伸复用 RasterAutoLoader.ApplyStretch()。
+ * 【核心运行流程】1.按当前渲染模式筛选地图中兼容图层与字段 → 2.用户选择分级数与色带方案
+ *   → 3.创建对应 ArcObjects 渲染器并设 NoData 透明 → 4.应用至图层并回调 RefreshMapAndToc() 刷新图例。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -115,6 +127,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             });
         }
 
+        /// <summary>
+        /// 判断指定图层是否允许进入给定的渲染模式（如浮点栅格禁用唯一值、点密度仅限面要素）。
+        /// </summary>
         internal static bool Supports(ILayer layer, LayerRenderMode mode)
         {
             IFeatureLayer vector = layer as IFeatureLayer;
@@ -379,6 +394,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             ((IGeoFeatureLayer)fl).Renderer = (IFeatureRenderer)renderer;
         }
 
+        /// <summary>
+        /// 为单波段栅格应用分级色彩渲染（缺失直方图时自动补算统计与直方图，NoData 设为透明）。
+        /// </summary>
         internal static void ApplyRasterGraduated(IRasterLayer rl, int classes, Color[] palette)
         {
             IRasterBand band = ((IRasterBandCollection)rl.Raster).Item(0);
@@ -427,6 +445,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             ((IGeoFeatureLayer)fl).Renderer = (IFeatureRenderer)renderer;
         }
 
+        /// <summary>
+        /// 判断栅格是否为整型（严格排除 PT_FLOAT / PT_DOUBLE 浮点像元，防止唯一值崩溃）。
+        /// </summary>
         internal static bool IsIntegerRaster(IRaster raster)
         {
             try

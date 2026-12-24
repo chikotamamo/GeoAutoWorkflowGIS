@@ -1,3 +1,14 @@
+"""地形因子提取与地类重分类流水线（terrain_reclass.py）。
+
+【所属模块与职责】基于输入 DEM 自动计算 Horn 3×3 窗口坡度、坡向（兼顾投影坐标系与地理坐标系椭球距）、
+  17 类坡向重分类、5 级高程重分类（等间距或自然断点 DP），并可选将土地覆盖栅格重采样对齐后按映射表重分类与统计面积。
+【上游谁调用本文件】由 engine\\workflow_cli.py 在 pipeline=terrain-reclass 时调用。
+【本文件向下调用谁】复用 common.py 的 job_path / write_raster / write_csv / write_json / layer / metric，
+  底层基于 numpy / rasterio / pyproj 完成数值与投影运算。
+【核心运行流程】1.读取 DEM 并计算逐像元物理距离 dx/dy → 2.执行 Horn 算法输出坡度/坡向及 17 类坡向与 5 级高程
+  → 3.若提供土地覆盖栅格则最近邻对齐并按分类表映射 → 4.输出全部 GeoTIFF、terrain_stats.csv/json 与面积指标。
+"""
+
 from __future__ import annotations
 
 import csv
@@ -37,6 +48,7 @@ def pixel_dimensions(transform: Affine, crs: CRS, height: int) -> tuple[np.ndarr
 
 def horn_terrain(data: np.ndarray, valid: np.ndarray, transform: Affine, crs: CRS,
                  dx: np.ndarray | float, dy: np.ndarray | float) -> tuple[np.ndarray, np.ndarray]:
+    """按 256 行分块执行经典 Horn 3×3 差分窗口计算坡度（度）与坡向（0–360°，平地=-1）。"""
     slope = np.full(data.shape, TERRAIN_NODATA, dtype=np.float32)
     aspect = np.full_like(slope, TERRAIN_NODATA)
     determinant = transform.a * transform.e - transform.b * transform.d
@@ -113,6 +125,7 @@ def _natural_breaks(values: np.ndarray) -> np.ndarray:
 
 
 def elevation_classes(data: np.ndarray, valid: np.ndarray, method: str) -> tuple[np.ndarray, list[float]]:
+    """支持 equal_interval（等间距）与 natural_breaks（最优自然断点）将高程划分为 1–5 级。"""
     values = data[valid]
     if not values.size:
         raise ValueError("DEM has no valid elevation cells")
@@ -214,6 +227,7 @@ def class_statistics(name: str, classes: np.ndarray, labels: dict[int, str],
 
 
 def run(config: dict, result: WorkflowResult) -> None:
+    """地形与地类重分类流水线入口：输出坡度、坡向、17类坡向、5级高程及可选地类统计。"""
     dem_path = job_path(config, config["dem_path"])
     with rasterio.open(dem_path, "r") as source:
         if source.crs is None:

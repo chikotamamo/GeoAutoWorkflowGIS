@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\DataSourceSettingsDialog.cs
+ * 【所属模块与职责】V2 数据源与本地切片缓存管理对话框，用于切换 local（本地离线包）、public_url（公开 HTTPS）、
+ *   cos（私有腾讯云 COS）、remote_cog（自定义清单）和 auto 五种模式，并支持查看/一键清理切片缓存。
+ * 【上游谁调用本文件】由 Form1.OpenDataSourceSettings()（顶部生态菜单）及 ChinaEcoWorkbenchForm 顶部按钮模态打开。
+ * 【本文件向下调用谁】读写 WorkflowRuntimeSettings 并保存到 workflow_settings.json；
+ *   点击缓存按钮时通过 PythonWorkflowRunner.ManageChinaCache() → engine\workflow_cli.py china-cache → geo_workflow\china_eco.py。
+ * 【核心运行流程】1.BindValues 回显当前配置 → 2.用户切换模式/路径或点击查看/清理缓存
+ *   → 3.ApplyToSettings 写回配置对象 → 4.SaveAndClose 原子写入 workflow_settings.json 并返回 OK。
+ * ============================================================================ */
+
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -131,6 +142,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             settings.CacheDir = cacheDirBox.Text.Trim();
         }
 
+        /// <summary>
+        /// 将界面修改回写配置并调用 PythonWorkflowRunner 的 china-cache 子命令查看或清理本地缓存。
+        /// </summary>
         private void RunCacheAction(string action)
         {
             try

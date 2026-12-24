@@ -1,3 +1,16 @@
+﻿/* ============================================================================
+ * 文件名：Program.cs
+ * 【所属模块与职责】程序唯一入口点（STA 线程），负责区分桌面 GUI 启动与三种无头命令行自检模式，
+ *   并在缺少 ArcGIS Engine 10.2 运行时或 .NET 4.0 环境时给出友好中文提示。
+ * 【上游谁调用本文件】操作系统/用户双击“GeoAutoWorkflowGIS.exe”，或测试脚本带参数启动。
+ * 【本文件向下调用谁】
+ *   - 桌面模式：绑定 ArcObjects 运行时 → 创建并运行 Form1（可附带 --open-workbench / --load-result / --preset）；
+ *   - 自检模式：调用 ChinaEcoWorkbenchForm.RunHeadlessSelfTest()、WorkflowWorkbenchForm.VerifyPresetsAndAhp()
+ *     或 PythonWorkflowRunner → engine\workflow_cli.py 验证端到端 JSON 契约。
+ * 【核心运行流程】1.解析命令行参数 → 2.命中自检分支则无头执行并向 stdout/文件输出 JSON 结果
+ *   → 3.常规启动则绑定 ArcGIS 运行时 → 4.启动 WinForms 消息循环打开主窗体 Form1。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,8 +23,14 @@ using GeoAutoWorkflowGIS.Workflow;
 
 namespace GeoAutoWorkflowGIS
 {
+    /// <summary>
+    /// 应用程序入口类，封装桌面启动与命令行自检逻辑。
+    /// </summary>
     internal static class Program
     {
+        /// <summary>
+        /// 程序主入口：分发无头自检参数或启动 WinForms 主窗体。
+        /// </summary>
         [STAThread]
         private static int Main(string[] args)
         {
@@ -36,6 +55,9 @@ namespace GeoAutoWorkflowGIS
             catch (COMException) { return RuntimeHelp(); }
         }
 
+        /// <summary>
+        /// 缺少 ArcGIS 桌面组件或运行时绑定失败时的友好安装提示弹窗。
+        /// </summary>
         private static int RuntimeHelp()
         {
             MessageBox.Show("无法初始化 ArcGIS 桌面组件。\n请安装 ArcGIS Desktop 10.2 或 ArcGIS Engine 10.2 Runtime（x86），"
@@ -45,6 +67,9 @@ namespace GeoAutoWorkflowGIS
             return 1;
         }
 
+        /// <summary>
+        /// 无头自检（--self-test-china）：验证中国五因子工作台可正常加载全国行政区树并生成任务 JSON。
+        /// </summary>
         private static int SelfTestChina()
         {
             try
@@ -64,6 +89,9 @@ namespace GeoAutoWorkflowGIS
             }
         }
 
+        /// <summary>
+        /// 无头自检（--self-test-workbench）：验证三条手动流水线预设与 AHP 矩阵校验。
+        /// </summary>
         private static int SelfTestWorkbench(string[] args)
         {
             string report = null;
@@ -101,6 +129,9 @@ namespace GeoAutoWorkflowGIS
             return (int)summary["exit_code"];
         }
 
+        /// <summary>
+        /// 启动桌面 GUI 主窗体（支持可选演示参数自动打开工作台并加载结果图层）。
+        /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int RunDesktop(string[] args)
         {
@@ -145,6 +176,9 @@ namespace GeoAutoWorkflowGIS
             return 0;
         }
 
+        /// <summary>
+        /// 无头自检（--self-test-runner）：实跑 PythonWorkflowRunner 调起引擎并校验输出契约与生态样区指标。
+        /// </summary>
         private static int SelfTestRunner(string[] args)
         {
             string outputPath = null;

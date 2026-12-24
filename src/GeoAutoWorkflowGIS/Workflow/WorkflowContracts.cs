@@ -1,3 +1,13 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\WorkflowContracts.cs
+ * 【所属模块与职责】工作流运行时配置与跨语言 JSON 契约定义中心，统一包含引擎路径探测（优先内置便携引擎）、
+ *   测试数据查找、workflow_settings.json 读写，以及任务结果、网格校验、AHP 权重、缓存状态的解析模型与原子序列化器。
+ * 【上游谁调用本文件】被 Form1、Program、Eco\* 无关外的几乎全部 Workflow\* 类以及中国/手动两个工作台广泛引用。
+ * 【本文件向下调用谁】仅依赖 .NET 4.0 基础库与 System.Web.Script.Serialization.JavaScriptSerializer（不直接调 ArcObjects 或 Python）。
+ * 【核心运行流程】1.WorkflowRuntimeSettings 自动定位便携引擎/Python、PROJ 与本地离线包 → 2.各界面构造字典并通过
+ *   WorkflowJson.SerializeJobJson() 原子写入 job.json → 3.Python 返回结果后由 WorkflowRunResult/AhpResult/GridValidationResult 反序列化消费。
+ * ============================================================================ */
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -8,6 +18,9 @@ using System.Web.Script.Serialization;
 
 namespace GeoAutoWorkflowGIS.Workflow
 {
+    /// <summary>
+    /// 全局运行时配置模型（负责自动探测内置便携引擎、Conda Python、PROJ 库与本地离线数据包）。
+    /// </summary>
     public sealed class WorkflowRuntimeSettings
     {
         private const string PortableName = "geo_workflow_engine.exe";
@@ -402,6 +415,9 @@ namespace GeoAutoWorkflowGIS.Workflow
         }
     }
 
+    /// <summary>
+    /// 引擎输出的 workflow_result.json 强类型契约模型（含图层列表、统计指标、报告路径与警告/错误）。
+    /// </summary>
     public sealed class WorkflowRunResult
     {
         public string SchemaVersion { get; private set; }
@@ -541,6 +557,9 @@ namespace GeoAutoWorkflowGIS.Workflow
         }
     }
 
+    /// <summary>
+    /// 基于 .NET 4.0 JavaScriptSerializer 的轻量 JSON 读写与临时文件原子落盘工具。
+    /// </summary>
     public static class WorkflowJson
     {
         private static readonly Encoding Utf8 = new UTF8Encoding(false);

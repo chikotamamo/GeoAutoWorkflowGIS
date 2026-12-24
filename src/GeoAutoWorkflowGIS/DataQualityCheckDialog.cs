@@ -1,3 +1,13 @@
+﻿/* ============================================================================
+ * 文件名：DataQualityCheckDialog.cs
+ * 【所属模块与职责】矢量数据质量与拓扑检查高阶对话框，检查空几何、非简单/自相交、面重叠、编号重复与数值越界。
+ * 【上游谁调用本文件】由 Form1.RunDataQualityCheck()（“查询与统计 → 数据质量与拓扑检查”）模态弹出。
+ * 【本文件向下调用谁】调用 ArcObjects ITopologicalOperator3 / ISpatialFilter / IRelationalOperator 检查几何与拓扑；
+ *   复用 ProjectDialogs.cs 中的 FieldSelectionDialog 与 TableViewDialog.WriteCsv() 导出检查报告。
+ * 【核心运行流程】1.选择目标矢量图层并自动识别常用编号/面积字段 → 2.遍历要素执行属性与几何/拓扑规则检查
+ *   → 3.表格展示异常类型、OID 与详情 → 4.支持一键在主地图高亮异常要素或导出 CSV 报告。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -10,6 +20,9 @@ using ESRI.ArcGIS.Geometry;
 
 namespace GeoAutoWorkflowGIS
 {
+    /// <summary>
+    /// 矢量数据质量与拓扑检查对话框（支持异常高亮定位与 CSV 报告导出）。
+    /// </summary>
     internal sealed class DataQualityCheckDialog : Form
     {
         private readonly ComboBox layers = Combo(335);
@@ -144,6 +157,9 @@ namespace GeoAutoWorkflowGIS
             if (range.Enabled) numbers.SelectedIndex = Math.Max(0, numbers.FindStringExact("AREA_KM2"));
         }
 
+        /// <summary>
+        /// 按勾选规则逐要素扫描当前矢量图层，返回包含异常类型、OID 与详情的数据表。
+        /// </summary>
         internal DataTable Inspect()
         {
             IFeatureClass fc = Layer.FeatureClass;
@@ -224,6 +240,9 @@ namespace GeoAutoWorkflowGIS
             return report;
         }
 
+        /// <summary>
+        /// 利用外接矩形空间过滤器筛选候选面要素，并用 Overlaps 精确判定面重叠异常。
+        /// </summary>
         private static void FindOverlaps(IFeatureClass fc, int oid, IGeometry shape, DataTable report)
         {
             ISpatialFilter filter = new SpatialFilterClass

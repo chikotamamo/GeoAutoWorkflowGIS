@@ -1,9 +1,15 @@
-"""Self-contained China 5-factor ecological sensitivity workflow engine (V2).
+"""中国五因子生态敏感性自动化评价引擎（china_eco.py，V2 独立内核）。
 
-Supports local bundles, public HTTPS and private Tencent Cloud COS remote COG (zero-HEAD
-windowed reads), dual-scale routing (100m / 1km), China Albers equal-area
-projection, Jenks/1D k-means reclassification, configurable landcover/climate
-mappings, and dual-mode AHP / custom weighting.
+【所属模块与职责】自包含的全国双尺度（100m / 1km）五因子（DEM / 坡度 / NDVI / 土地利用 / 气候类型）
+  生态敏感性评价内核，支持本地离线包、公开 HTTPS 与私有腾讯云 COS 远程 COG（零 HEAD 窗口读取）、
+  本地切片缓存、中国 Albers 等面积投影对齐、动态自然断点重分类及 AHP/自定义双模式加权评价。
+【上游谁调用本文件】由 engine\\workflow_cli.py 在 pipeline=china-extract / china-reclass / china-evaluate /
+  china-all、china-cache、check-env 以及 mode=china 的 ahp 子命令时调用。
+【本文件向下调用谁】私有 COS 模式下按需导入同目录 cos_client.py 生成预签名 URL；
+  复用 common.py 的原子写入与契约对象；读取 engine\\assets\\china_admin_boundaries.gpkg 与默认规则 JSON。
+【核心运行流程】1.run_extract 解析四级行政区或 BBOX，自动路由 100m/1km 并窗口读取五因子重投影至 Albers + 输出红框边界 .shp
+  → 2.run_reclass 对连续因子自然断点分级、对分类因子查表映射为 1–5 级
+  → 3.run_evaluate 校验 AHP CR<0.10 或归一化自定义权重，联合 NoData 加权叠加并输出敏感性分级图与 china_eco_stats.csv。
 """
 
 from __future__ import annotations
@@ -35,7 +41,10 @@ from shapely.geometry import box, mapping
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import transform as transform_geometry, unary_union
 
-from .common import WorkflowResult, atomic_output, job_path, layer, metric, read_json, write_csv, write_json, write_raster
+from .common import (
+    WorkflowResult, atomic_output, ensure_ascii_ca_bundle, job_path, layer, metric,
+    read_json, sanitize_remote_error, write_csv, write_json, write_raster,
+)
 
 if getattr(sys, "frozen", False):
     PROJECT_ROOT = Path(sys.executable).resolve().parent.parent
@@ -51,11 +60,34 @@ DEFAULT_CACHE_DIR = PROJECT_ROOT / "output" / "cache"
 
 def _sanitize_error_text(text: str) -> str:
     """Strip query strings, presigned tokens, and bucket AppID suffixes from error messages."""
+    return sanitize_remote_error(text)
+
+
+def _classify_remote_error(factor_name: str, exc: Exception) -> str:
+    """将远程栅格异常分类为脱敏且可定位的中文提示，不再吞掉底层根因。"""
     import re
-    cleaned = re.sub(r"https?://[^\s'\"<>]+", lambda m: m.group(0).split("?", 1)[0], text)
-    cleaned = re.sub(r"(q-signature|x-cos-security-token|q-ak|Secret(?:Key|Id)|Secret(?:Key|Id))=[^\s&'\"<>]+", r"\1=***", cleaned, flags=re.I)
-    cleaned = re.sub(r"(-[0-9]{6,})(\.cos\.)", r"-***\2", cleaned)
-    return cleaned
+
+    raw = _sanitize_error_text(f"{type(exc).__name__}: {exc}")
+    low = raw.lower()
+    http_match = re.search(r"\bhttp(?:\s+error|\s+response|\s+code)?\s*[:=]?\s*(\d{3})\b", low)
+    status = int(http_match.group(1)) if http_match else None
+    if status == 403 or "accessdenied" in low:
+        return f"远程栅格访问被拒绝（{factor_name}，HTTP 403），请检查只读凭据、签名有效期或存储桶权限。"
+    if status == 401 or "unauthorized" in low:
+        return f"远程栅格认证失败（{factor_name}，HTTP 401），请检查 COS 凭据配置。"
+    if status == 404 or "nosuchkey" in low:
+        return f"远程栅格对象不存在（{factor_name}，HTTP 404），请检查 COS 对象前缀或清单路径。"
+    if status is not None and 400 <= status <= 599:
+        return f"远程栅格服务返回错误（{factor_name}，HTTP {status}），请稍后重试或检查数据源状态。"
+    if isinstance(exc, UnicodeDecodeError) or "unicodedecodeerror" in low:
+        return f"远程栅格读取失败（{factor_name}）：本地 CA 证书或环境路径存在编码异常。"
+    if any(k in low for k in ("ssl", "tls", "certificate", "cert ", "cacert", "ca bundle")):
+        return f"远程栅格 SSL/TLS 证书校验失败（{factor_name}），请检查系统时间、CA 证书或校园网/代理 HTTPS 拦截。"
+    if any(k in low for k in ("proxy", "timed out", "timeout", "could not resolve", "resolve host",
+                              "failed to connect", "connection", "unreachable", "name or service", "reset by peer")):
+        return f"远程栅格网络或代理连接失败（{factor_name}），请检查网络连接、防火墙或系统 HTTP/HTTPS 代理设置。"
+    brief = raw[:200]
+    return f"远程栅格读取失败（{factor_name}）：{brief}"
 
 FACTORS = ("dem", "slope", "ndvi", "landcover", "climate")
 CONTINUOUS_FACTORS = ("dem", "slope", "ndvi")
@@ -115,15 +147,27 @@ def _gdal_remote_env() -> dict[str, str]:
         "GDAL_PAM_ENABLED": "NO",
         "GDAL_HTTP_UNSAFESSL": "NO",
         "GDAL_HTTP_TIMEOUT": "30",
+        "GDAL_HTTP_MAX_RETRY": "2",
+        "GDAL_HTTP_RETRY_DELAY": "1",
         "VSI_CACHE": "TRUE",
     }
+    raw_ca: str | None = None
     try:
         import certifi
-        ca = certifi.where()
-        if Path(ca).is_file():
-            env["CURL_CA_BUNDLE"] = ca
+        raw_ca = certifi.where()
     except ImportError:
-        pass
+        raw_ca = os.environ.get("CURL_CA_BUNDLE") or os.environ.get("REQUESTS_CA_BUNDLE")
+    ascii_ca = ensure_ascii_ca_bundle(raw_ca)
+    # 防止宿主/启动路径中的非 ASCII 环境变量触发 rasterio._env.pyx UTF-8 解码崩溃
+    for key in ("CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"):
+        current = os.environ.get(key)
+        if current and not current.isascii():
+            if ascii_ca:
+                os.environ[key] = ascii_ca
+            else:
+                os.environ.pop(key, None)
+    if ascii_ca:
+        env["CURL_CA_BUNDLE"] = ascii_ca
     return env
 
 
@@ -246,13 +290,32 @@ def _fetch_json_url(url: str) -> dict:
     try:
         resp = requests.get(url, timeout=30, headers={"Accept-Encoding": "identity"})
         if resp.status_code == 404:
-            raise ManifestNotFound("远程清单请求失败 (HTTP 404)")
+            raise ManifestNotFound("远程清单请求失败 (HTTP 404)，请检查 COS 对象前缀或清单路径。")
         resp.raise_for_status()
         return resp.json()
+    except ManifestNotFound:
+        raise
+    except requests.exceptions.SSLError:
+        raise RuntimeError("远程清单 SSL/TLS 证书校验失败，请检查系统时间、CA 证书或校园网/代理 HTTPS 拦截。") from None
+    except requests.exceptions.ProxyError:
+        raise RuntimeError("远程清单代理连接失败，请检查系统 HTTP/HTTPS 代理设置或防火墙。") from None
+    except requests.exceptions.Timeout:
+        raise RuntimeError("远程清单请求超时，请检查网络连接稳定性或代理配置。") from None
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("远程清单网络连接失败（DNS 解析或连接被中断），请检查网络或防火墙。") from None
     except requests.RequestException as exc:
         status = getattr(exc.response, "status_code", None)
-        detail = f"HTTP {status}" if status else "网络或清单格式错误"
+        if status == 403:
+            detail = "HTTP 403，请检查只读凭据或存储桶权限"
+        elif status == 401:
+            detail = "HTTP 401，请检查凭据配置"
+        elif status:
+            detail = f"HTTP {status}"
+        else:
+            detail = "网络请求异常"
         raise RuntimeError(f"远程清单请求失败 ({detail})") from None
+    except ValueError:
+        raise RuntimeError("远程清单 JSON 格式异常，请检查数据源配置。") from None
 
 
 def _public_url(url: str) -> str:
@@ -586,9 +649,9 @@ def run_extract(config: dict, result: WorkflowResult, log) -> dict:
                     name, source_info["factors"][name], bounds_wgs84,
                     dst_crs, dst_transform, width, height, outside_mask, is_remote,
                 )
-            except Exception:
+            except Exception as exc:
                 if is_remote:
-                    raise RuntimeError(f"远程栅格读取失败（{name}），请检查数据源和访问权限。") from None
+                    raise RuntimeError(_classify_remote_error(name, exc)) from None
                 raise
             nodata = CAT_NODATA if name in CATEGORICAL_FACTORS else FLOAT_NODATA
             write_raster(extract_dir / f"{name}.tif", arr, dst_crs, dst_transform, nodata, (name,))
@@ -1018,6 +1081,7 @@ def run_evaluate(config: dict, result: WorkflowResult, log) -> dict:
 
 
 def manage_cache(action: str, cache_dir: Path | None = None) -> dict:
+    """查看或安全清理带 cache_meta.json 标记的本地切片缓存目录（绝不误删无关文件）。"""
     root = cache_dir or DEFAULT_CACHE_DIR
     if action == "clear":
         removed = 0
@@ -1048,6 +1112,7 @@ def manage_cache(action: str, cache_dir: Path | None = None) -> dict:
 
 
 def run(pipeline: str, config: dict, result: WorkflowResult, log) -> None:
+    """中国五因子工作流总入口：支持单步执行（extract/reclass/evaluate）或三步联跑（china-all）。"""
     if pipeline == "china-extract":
         run_extract(config, result, log)
         result.finish(2 if result.warnings and not result.layers else 0, "中国五因子提取与对齐完成")

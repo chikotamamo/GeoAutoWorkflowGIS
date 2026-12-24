@@ -1,3 +1,15 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\RasterAutoLoader.cs
+ * 【所属模块与职责】工作流与生态分析结果自动回图器，按结果描述中的 RenderHint（categorical / graduated /
+ *   ndvi / continuous / multiband）与 Role 自动配好 ArcObjects 色带、图例标签、透明 NoData 与研究区空心红框边界。
+ * 【上游谁调用本文件】由 Form1.LoadEcoResult()、Form1.ApplyDemoStartup()，以及 ChinaEcoWorkbenchForm /
+ *   WorkflowWorkbenchForm 通过回调委托调用；ApplyStretch() 亦被 LayerRendererDialog 复用。
+ * 【本文件向下调用谁】调用 ArcObjects AxMapControl / AxTOCControl / RasterLayerClass / 各类 RasterRenderer；
+ *   graduated 模式调用 LayerRendererDialog.ApplyRasterGraduated()；加载完成后回调 Form1.SyncWorkflowOverview() 同步鹰眼。
+ * 【核心运行流程】1.按扩展名分离矢量边界 .shp 与栅格 .tif → 2.为每个栅格按 RenderHint/Role 构建最佳渲染器
+ *   → 3.逆序压入主图确保主结果与边界框位于最顶层 → 4.缩放至主结果范围并刷新地图、目录与鹰眼。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -25,6 +37,9 @@ namespace GeoAutoWorkflowGIS.Workflow
         }
     }
 
+    /// <summary>
+    /// 自动化结果图层加载与智能符号化器（兼容生态四步法、手动批处理与中国五因子 V2 成果）。
+    /// </summary>
     public sealed class RasterAutoLoader
     {
         private static readonly Color[] FiveClasses = {
@@ -283,6 +298,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             }
         }
 
+        /// <summary>
+        /// 按传入色带为单波段栅格应用 CIELab 拉伸渲染，并将 NoData 像元设为透明。
+        /// </summary>
         internal static void ApplyStretch(IRasterLayer layer, Color[] colors)
         {
             IRasterStretchColorRampRenderer stretch = new RasterStretchColorRampRendererClass();

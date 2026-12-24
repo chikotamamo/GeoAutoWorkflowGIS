@@ -1,3 +1,14 @@
+"""Google Earth Engine 遥感合成与导出辅助模块（gee_export.py）。
+
+【所属模块与职责】在遥感预处理流水线显式启用 enable_gee_export=true 时，从 GEE 拉取
+  Landsat 9 或 Sentinel-2 地表反射率影像，执行云掩膜与中值合成，并优先直连下载至本地；
+  若超过 32MB 或单边 10000 像元直连上限，则自动提交为 Google Drive 异步导出任务。
+【上游谁调用本文件】由同目录 rs_preprocess.py 的 run() 在配置 enable_gee_export=true 时按需导入调用。
+【本文件向下调用谁】调用 earthengine-api（ee）、requests 与 rasterio；复用 common.py 的 Grid、atomic_output 与 safe_name。
+【核心运行流程】1.ee.Initialize 绑定用户 GEE 项目 → 2.按传感器执行去云与中值合成裁剪
+  → 3.未超限则直连流式下载并核验投影/尺寸/波段数 → 4.超限或直连失败则回退提交 Export.image.toDrive。
+"""
+
 from __future__ import annotations
 
 from datetime import date
@@ -82,6 +93,7 @@ def _download(image, grid: Grid, target: Path) -> None:
 
 
 def export_scene(config: dict, grid: Grid, output: Path) -> dict:
+    """执行 GEE 中值合成导出：小区域直连下载 GeoTIFF，大区域或失败自动转为 Drive 异步任务。"""
     import ee
 
     settings = config.get("gee") or {}

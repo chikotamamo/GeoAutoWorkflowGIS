@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：Eco\EcoReclassDialog.cs
+ * 【所属模块与职责】生态敏感性桌面四步法的第 2 步“生态因子重分类”与第 4 步“综合结果重分类与成图”共用弹窗，
+ *   支持自动读取极值并生成 5 级等间距区间，也允许用户自定义上下限、新值（1–5）与敏感性含义标签。
+ * 【上游谁调用本文件】由 Form1.WireMenuCommands()（菜单 2/4）以及目录右键菜单“重分类...”调用。
+ * 【本文件向下调用谁】读取极值与生成默认规则调用 EcoRasterService.ReadRasterMinMax() / BuildDefaultFiveClassRules()；
+ *   执行重分类调用 EcoRasterService.ReclassifyRaster()，自定义图例通过 ClassLabels 传回 Form1.LoadEcoResult()。
+ * 【核心运行流程】1.选定单波段栅格并读取 Min/Max → 2.自动填充 5 级等间距表格（支持手工编辑）
+ *   → 3.解析校验每行区间与 1–5 新值 → 4.输出整型分类 TIFF 并回图显示。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
@@ -5,6 +16,9 @@ using ESRI.ArcGIS.Carto;
 
 namespace GeoAutoWorkflowGIS.Eco
 {
+    /// <summary>
+    /// 生态因子 5 级自定义重分类与综合结果分级成图共用对话框。
+    /// </summary>
     internal sealed class EcoReclassDialog : EcoDialog
     {
         private readonly ComboBox raster;

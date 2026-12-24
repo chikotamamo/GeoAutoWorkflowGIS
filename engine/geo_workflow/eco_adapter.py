@@ -1,3 +1,15 @@
+"""传统五因子生态敏感性引擎适配器（eco_adapter.py）。
+
+【所属模块与职责】桥接手动批处理工作台的“生态敏感性五因子评价”选项卡与外部遗留 eco_factors 包，
+  支持 100m 严格 NoData 规则下的验证(validate)、探源(probe)、拉取(fetch)、对齐(align)、
+  综合评价(evaluate)以及独立 5×5 AHP 权重与 CR 一致性计算。
+【上游谁调用本文件】由 engine\\workflow_cli.py 在 pipeline=eco-evaluate 或 ahp 子命令时调用。
+【本文件向下调用谁】通过 importlib 按独立别名动态加载 eco_engine_dir 下的 eco_factors 包
+  （config / evaluation / aoi / pipeline 模块），并复用 common.py 写出结果表与 JSON。
+【核心运行流程】1.校验运行目录与输入目录隔离及 100m 正北网格约束 → 2.动态加载 eco_factors 执行对应 action
+  → 3.将最终敏感性分级图、得分图、五因子分类图与面积统计 CSV 注册到 WorkflowResult → 4.返回退出码(0/1/2)。
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -48,6 +60,7 @@ def _library(config: dict, *modules: str) -> tuple[ModuleType, ...]:
 
 
 def compute_ahp(config: dict, matrix: list) -> dict:
+    """校验 5×5 正互反判断矩阵并委托外部 eco_factors.evaluation 计算权重与 CR。"""
     values = np.asarray(matrix, dtype=np.float64)
     if (values.shape != (5, 5) or not np.isfinite(values).all() or (values <= 0).any()
             or not np.allclose(np.diag(values), 1, atol=1e-8, rtol=0)):
@@ -129,6 +142,7 @@ def _publish_evaluation(report: dict, result: WorkflowResult, directory: Path) -
 
 
 def run(config: dict, result: WorkflowResult, log) -> None:
+    """执行传统生态评价动作（ahp / validate / probe / fetch / align / evaluate）并回填结果契约。"""
     action = config.get("action", "evaluate")
     root = job_path(config, config.get("eco_engine_dir") or DEFAULT_ENGINE_DIR)
     if result.run_dir.is_relative_to(root):

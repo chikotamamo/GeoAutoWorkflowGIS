@@ -1,3 +1,13 @@
+﻿/* ============================================================================
+ * 文件名：Eco\EcoWeightedOverlayDialog.cs
+ * 【所属模块与职责】生态敏感性桌面四步法的第 3 步“生态因子加权评价”弹窗，支持勾选地图栅格或添加本地 TIFF、
+ *   实时计算权重总和并一键归一化（强制约束权重非负且总和为 1）。
+ * 【上游谁调用本文件】由 Form1.WireMenuCommands() 中“生态敏感性评价 → 3. 生态因子加权评价...”弹出。
+ * 【本文件向下调用谁】点击“执行”后调用 EcoRasterService.WeightedOverlayRasters() 生成浮点综合得分 TIFF。
+ * 【核心运行流程】1.列出当前地图所有栅格（可补充本地文件）→ 2.勾选参与因子并输入或一键归一化权重
+ *   → 3.校验至少 2 个因子且权重和≈1 → 4.写出得分 TIFF 并由 Form1 按分级色彩回图。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,6 +16,9 @@ using ESRI.ArcGIS.Carto;
 
 namespace GeoAutoWorkflowGIS.Eco
 {
+    /// <summary>
+    /// 多因子加权叠加评价参数对话框（含权重实时求和与一键归一化）。
+    /// </summary>
     internal sealed class EcoWeightedOverlayDialog : EcoDialog
     {
         private readonly DataGridView grid;

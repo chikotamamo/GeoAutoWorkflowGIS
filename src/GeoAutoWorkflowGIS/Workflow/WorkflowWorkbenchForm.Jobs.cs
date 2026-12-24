@@ -1,3 +1,16 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\WorkflowWorkbenchForm.Jobs.cs
+ * 【所属模块与职责】WorkflowWorkbenchForm 的任务编排与后台执行部分，负责离线示例预设加载、
+ *   job.json 参数构建、BackgroundWorker 异步调用 PythonWorkflowRunner、取消控制、日志/指标回填与 CSV 导出。
+ * 【上游谁调用本文件】由同 Partial 类 WorkflowWorkbenchForm.cs 的按钮与定时器事件调用；
+ *   ShowStartupResult() 由 Form1.ApplyDemoStartup() 调用，VerifyPresetsAndAhp() 由 Program.SelfTestWorkbench() 调用。
+ * 【本文件向下调用谁】调用 WorkflowJson.SerializeJobJson() 落盘任务文件 → PythonWorkflowRunner 调起
+ *   engine\workflow_cli.py（rs-preprocess / terrain-reclass / eco-evaluate / ahp / validate-grid / check-env）
+ *   → 完成后通过委托调用 RasterAutoLoader.LoadWorkflowLayers() 把结果加载回主地图。
+ * 【核心运行流程】1.BuildJob 组装当前流水线参数并生成独立运行目录 → 2.Background 后台线程写 job.json 并调用引擎
+ *   → 3.Present 解析退出码(0/1/2)、统计指标与图层列表 → 4.按需自动回图或导出 UTF-8 BOM 统计 CSV。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -32,6 +45,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             status.Text = "配置已保存";
         }
 
+        /// <summary>
+        /// 从 engine\configs\ 载入三条流水线之一的离线示例 JSON 并回填到界面控件。
+        /// </summary>
         private void LoadPreset(int index)
         {
             string name = "sample_" + Pipelines[index].Replace('-', '_') + ".json";
@@ -181,6 +197,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             job["input_paths"] = files;
         }
 
+        /// <summary>
+        /// 使用 BackgroundWorker 在后台线程安全执行引擎调用，避免阻塞 WinForms UI 消息循环。
+        /// </summary>
         private void Background<T>(string title, Func<PythonWorkflowRunner, T> execute, Action<T> completed)
         {
             if (active != null) throw new InvalidOperationException("请等待当前操作完成。");
@@ -293,6 +312,9 @@ namespace GeoAutoWorkflowGIS.Workflow
                 });
         }
 
+        /// <summary>
+        /// 校验输入、创建独立运行目录、序列化 job.json 并启动对应流水线后台执行。
+        /// </summary>
         private void StartWorkflow()
         {
             ReadSettings();

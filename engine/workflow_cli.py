@@ -1,3 +1,21 @@
+"""地理自动化工作流引擎 CLI 统一入口（workflow_cli.py）。
+
+【所属模块与职责】Python 端唯一命令行调度入口（同时用于源码运行与 PyInstaller 打包为
+  engine_bin\\geo_workflow_engine.exe），统一管理 PROJ/GDAL/证书运行环境、子命令分发、
+  运行目录互斥锁、敏感参数脱敏以及 stdout JSON 指针输出。
+【上游谁调用本文件】由 C# 端 Workflow\\PythonWorkflowRunner.cs 通过子进程调用
+  （支持 check-env / validate-grid / run / ahp / china-cache 五个子命令），也可由终端直接调用自检。
+【本文件向下调用谁】
+  - rs-preprocess      -> geo_workflow.rs_preprocess.run()（内部按需调 gee_export.py）
+  - terrain-reclass    -> geo_workflow.terrain_reclass.run()
+  - eco-evaluate       -> geo_workflow.eco_adapter.run()
+  - china-extract/reclass/evaluate/all -> geo_workflow.china_eco.run()（内部按需调 cos_client.py）
+  - 公共基础能力       -> geo_workflow.common（锁、JSON/CSV/GeoTIFF 原子写出、网格构建）。
+【核心运行流程】1.解析子命令并把普通 print 重定向到 stderr（保障 stdout 纯 JSON）
+  → 2.configure_runtime() 自动定位 PROJ/GDAL/CA 证书 → 3.按 pipeline 调度对应模块并加目录锁
+  → 4.原子写出 workflow_result.json 并向 stdout 打印含 exit_code(0/1/2) 的结果指针。
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -20,6 +38,9 @@ class Parser(argparse.ArgumentParser):
 
 
 def configure_runtime() -> None:
+    """自动配置 PROJ_LIB、PROJ_DATA、GDAL_DATA 与纯 ASCII CA 证书路径（兼容便携版与 Conda 源码版）。"""
+    from geo_workflow.common import ensure_ascii_ca_bundle, ensure_ascii_runtime_dir
+
     sys.dont_write_bytecode = True
     os.environ["GDAL_PAM_ENABLED"] = "NO"
     if getattr(sys, "frozen", False):
@@ -33,22 +54,48 @@ def configure_runtime() -> None:
         ca = base / "certifi" / "cacert.pem"
         if not (proj / "proj.db").is_file() or not gdal.is_dir() or not ca.is_file():
             raise RuntimeError("便携引擎缺少 PROJ、GDAL 或 CA 证书资源。")
-        os.environ.update(PROJ_LIB=str(proj), PROJ_DATA=str(proj), GDAL_DATA=str(gdal),
-                          CURL_CA_BUNDLE=str(ca), REQUESTS_CA_BUNDLE=str(ca))
+        for key in ("GDAL_DRIVER_PATH", "GDAL_CONFIG_FILE", "PROJ_NETWORK"):
+            os.environ.pop(key, None)
+        # 在中文安装路径 + Windows GBK 代码页下，GDAL/PROJ/libcurl 读取非 ASCII 环境变量
+        # 会触发 rasterio UTF-8 解码崩溃或找不到 proj.db / gdalvrt.xsd，故统一同步至纯 ASCII 公共目录。
+        ascii_proj = ensure_ascii_runtime_dir(proj, "proj") or str(proj)
+        ascii_gdal = ensure_ascii_runtime_dir(gdal, "gdal") or str(gdal)
+        ascii_ca = ensure_ascii_ca_bundle(ca)
+        os.environ.update(PROJ_LIB=ascii_proj, PROJ_DATA=ascii_proj, GDAL_DATA=ascii_gdal)
+        for key in ("CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"):
+            if ascii_ca:
+                os.environ[key] = ascii_ca
+            else:
+                os.environ.pop(key, None)
+        try:
+            import pyproj.datadir
+            pyproj.datadir.set_data_dir(ascii_proj)
+        except Exception:
+            pass
         return
     gdal = Path(sys.prefix) / "Library" / "share" / "gdal"
     if gdal.is_dir():
-        os.environ["GDAL_DATA"] = str(gdal)
+        os.environ["GDAL_DATA"] = ensure_ascii_runtime_dir(gdal, "gdal") or str(gdal)
     bundled = Path(sys.prefix) / "Library" / "share" / "proj"
     if (bundled / "proj.db").is_file():
         for key in ("PROJ_LIB", "PROJ_DATA"):
             current = os.environ.get(key)
             if (not current or any(token in current.casefold() for token in ("postgresql", "postgis"))
                     or not (Path(current) / "proj.db").is_file()):
-                os.environ[key] = str(bundled)
+                os.environ[key] = ensure_ascii_runtime_dir(bundled, "proj") or str(bundled)
+    # 防止非 ASCII 路径的 CA 环境变量引发 rasterio/GDAL UTF-8 解码崩溃
+    for key in ("CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"):
+        current = os.environ.get(key)
+        if current and not current.isascii():
+            ascii_ca = ensure_ascii_ca_bundle(current)
+            if ascii_ca:
+                os.environ[key] = ascii_ca
+            else:
+                os.environ.pop(key, None)
 
 
 def check_environment() -> dict:
+    """检查核心 GIS 依赖库与 proj.db，并用北京/四川点位实测 WGS84 -> 中国 Albers 坐标转换探针。"""
     import math
     import platform
     import rasterio
@@ -105,6 +152,7 @@ def _log(message: str) -> None:
 
 
 def _execute(config: dict, result) -> None:
+    """按任务配置中的 pipeline 字段集中分发给四个核心业务模块执行。"""
     from geo_workflow import china_eco, eco_adapter, rs_preprocess, terrain_reclass
 
     if result.pipeline == "rs-preprocess":
@@ -143,9 +191,9 @@ def _run(config_path: Path, requested_out: Path | None) -> tuple[dict, int]:
                 _log(f"Starting {result.pipeline or 'workflow'} ({result.run_id})")
                 _execute(config, result)
             except Exception as error:
-                import re
-                safe_msg = re.sub(r"https?://[^\s'\"<>]+", lambda m: m.group(0).split("?", 1)[0], str(error))
-                safe_msg = re.sub(r"(q-signature|x-cos-security-token|q-ak|Secret(?:Key|Id)|Secret(?:Key|Id))=[^\s&'\"<>]+", r"\1=***", safe_msg, flags=re.I)
+                from geo_workflow.common import sanitize_remote_error
+
+                safe_msg = sanitize_remote_error(str(error))
                 result.errors.append(safe_msg)
                 result.finish(2 if result.layers else 1, safe_msg)
 
@@ -170,11 +218,103 @@ def _run(config_path: Path, requested_out: Path | None) -> tuple[dict, int]:
     return result.pointer(result_exists=result_exists), result.exit_code
 
 
+def _maybe_reexec_ascii_engine(args) -> int | None:
+    """在中文安装路径下执行远程 HTTPS 任务时，自动转交纯 ASCII 副本运行以彻底规避 Windows SChannel/libcurl 路径解码崩溃。"""
+    if not getattr(sys, "frozen", False) or os.environ.get("_GAW_ASCII_REEXEC") == "1":
+        return None
+    if args.command != "run":
+        return None
+    exe_path = Path(sys.executable).resolve()
+    exe_dir = exe_path.parent
+    if str(exe_dir).isascii():
+        return None
+    # 仅在可能触发 /vsicurl/ HTTPS 访问的数据源模式下转交纯 ASCII 副本，离线 local 零拷贝直跑。
+    try:
+        raw_cfg = json.loads(args.config.resolve().read_text(encoding="utf-8-sig"))
+        source_mode = str(raw_cfg.get("source_mode") or "auto").lower()
+        pipeline = str(raw_cfg.get("pipeline") or "").lower().replace("_", "-")
+        if not pipeline.startswith("china") or source_mode == "local":
+            return None
+    except Exception:
+        return None
+
+    import hashlib
+    import shutil
+    import subprocess
+    from geo_workflow.common import _ascii_stage_roots, ensure_ascii_ca_bundle, ensure_ascii_runtime_dir
+
+    # Compute fast stamp from exe size + _internal file count + china_eco/libcurl sizes
+    base = Path(sys._MEIPASS)
+    stamp_parts = [f"exe:{exe_path.stat().st_size}", f"base:{sum(1 for _ in base.rglob('*') if _.is_file())}"]
+    for rel in ("libcurl.dll", "gdal.dll", "certifi/cacert.pem"):
+        p = base / rel
+        if p.is_file():
+            stamp_parts.append(f"{rel}:{p.stat().st_size}")
+    digest = hashlib.sha256("|".join(stamp_parts).encode("ascii")).hexdigest()[:12]
+    # Include exe mtime_ns so rebuilds with same size still refresh cleanly
+    digest = hashlib.sha256((digest + f":{exe_path.stat().st_mtime_ns}").encode("ascii")).hexdigest()[:12]
+
+    staged_exe: Path | None = None
+    for root in _ascii_stage_roots():
+        try:
+            target = root / f"engine_bin_{digest}"
+            marker = target / ".gaw_stamp"
+            candidate = target / exe_path.name
+            if marker.is_file() and marker.read_text(encoding="ascii", errors="ignore").strip() == digest and candidate.is_file():
+                staged_exe = candidate
+                break
+            root.mkdir(parents=True, exist_ok=True)
+            staging = root / f".stage_eng_{os.getpid()}"
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+            shutil.copytree(exe_dir, staging)
+            (staging / ".gaw_stamp").write_text(digest, encoding="ascii")
+            if target.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+            else:
+                os.replace(staging, target)
+            if candidate.is_file() and str(candidate).isascii():
+                staged_exe = candidate
+                break
+        except OSError:
+            continue
+    if staged_exe is None:
+        return None
+
+    # 必须剥离 PyInstaller 父进程注入的 _PYI_* / _MEIPASS* 变量，避免子进程误加载中文原目录的 _internal！
+    env = {
+        k: v for k, v in os.environ.items()
+        if not k.startswith("_PYI_") and not k.upper().startswith("MEIPASS")
+        and k.upper() not in {"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE"}
+    }
+    env["_GAW_ASCII_REEXEC"] = "1"
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    ascii_proj = ensure_ascii_runtime_dir(base / "share" / "proj", "proj")
+    ascii_gdal = ensure_ascii_runtime_dir(base / "share" / "gdal", "gdal")
+    ascii_ca = ensure_ascii_ca_bundle(base / "certifi" / "cacert.pem")
+    if ascii_proj:
+        env["PROJ_DATA"] = env["PROJ_LIB"] = ascii_proj
+    if ascii_gdal:
+        env["GDAL_DATA"] = ascii_gdal
+    if ascii_ca:
+        env["CURL_CA_BUNDLE"] = env["REQUESTS_CA_BUNDLE"] = env["SSL_CERT_FILE"] = ascii_ca
+
+    cmd = [str(staged_exe), "run", "--config", str(args.config.resolve())]
+    if args.result_out is not None:
+        cmd.extend(["--result-out", str(args.result_out.resolve())])
+    proc = subprocess.run(cmd, env=env, cwd=str(staged_exe.parent), stdin=subprocess.DEVNULL, check=False)
+    return int(proc.returncode)
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
+    reexec_code = _maybe_reexec_ascii_engine(args)
+    if reexec_code is not None:
+        return reexec_code
     try:
         with redirect_stdout(sys.stderr):
             configure_runtime()

@@ -82,8 +82,8 @@ GeoAutoWorkflowGIS.exe (.NET 4.0 / x86 / WinForms + ArcObjects 10.2)
 
 GitHub Releases 同步提供两种免配 Python 发行包（均内置 `engine_bin\` 便携引擎、脱敏样例数据与 `GeoAutoWorkflowGIS_QuickStart_Demo.mp4` 入门演示视频）：
 
-- **免安装便携包（机房首选）**：下载 `GeoAutoWorkflowGIS_v1.0.0_Portable.zip`，解压至任意可写目录（例如 `D:\GeoAutoWorkflowGIS\`），双击 `启动GeoAutoWorkflowGIS.bat` 或 `GeoAutoWorkflowGIS.exe` 即可运行，零注册表残留。
-- **一键安装程序（个人电脑首选）**：下载 `GeoAutoWorkflowGIS_v1.0.0_Setup.exe`，支持中文安装路径、自动创建桌面快捷方式，并随附基于 SHA-256 精确清单的安全卸载脚本 `卸载GeoAutoWorkflowGIS.bat`（卸载时自动保留用户自建输出成果）。
+- **免安装便携包（机房首选）**：下载 `GeoAutoWorkflowGIS_v1.0.1_Portable.zip`，解压至任意可写目录（例如 `D:\GeoAutoWorkflowGIS\`），双击 `启动GeoAutoWorkflowGIS.bat` 或 `GeoAutoWorkflowGIS.exe` 即可运行，零注册表残留。
+- **一键安装程序（个人电脑首选）**：下载 `GeoAutoWorkflowGIS_v1.0.1_Setup.exe`，支持中文安装路径、自动创建桌面快捷方式，并随附基于 SHA-256 精确清单的安全卸载脚本 `卸载GeoAutoWorkflowGIS.bat`（卸载时自动保留用户自建输出成果）。
 
 启动后操作路径：
 

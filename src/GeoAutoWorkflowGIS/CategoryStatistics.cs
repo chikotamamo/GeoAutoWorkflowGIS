@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：CategoryStatistics.cs
+ * 【所属模块与职责】矢量与整型栅格分类统计引擎，计算各类别要素数/汇总值或像元数/占比/近似面积。
+ * 【上游谁调用本文件】由 Form1.RunCategoryStatistics()（“查询与统计 → 分类统计与柱状图”）
+ *   以及 Workflow\LayerRendererDialog.ApplyIntegerRasterUnique() 调用。
+ * 【本文件向下调用谁】调用 ArcObjects Geodatabase/DataSourcesRaster 接口遍历要素或栅格像元块，
+ *   并复用 LayerRendererDialog.IsIntegerRaster() 判断是否为整型栅格。
+ * 【核心运行流程】1.矢量按分组字段游标累计数量与可选数值和 → 2.栅格优先读 VAT 属性表，无表则逐块扫像元
+ *   → 3.投影坐标系下换算近似面积(km²) → 4.返回 DataTable 交由 TableViewDialog 展示表格与柱状图。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -9,8 +20,14 @@ using GeoAutoWorkflowGIS.Workflow;
 
 namespace GeoAutoWorkflowGIS
 {
+    /// <summary>
+    /// 矢量要素分类汇总与整型栅格像元频数统计静态工具类。
+    /// </summary>
     internal static class CategoryStatistics
     {
+        /// <summary>
+        /// 按指定分组字段统计矢量要素数量，可选对数值字段累加求和。
+        /// </summary>
         internal static DataTable Vector(IFeatureClass fc, string groupField, string valueField)
         {
             int group = fc.FindField(groupField);
@@ -45,6 +62,9 @@ namespace GeoAutoWorkflowGIS
             return table;
         }
 
+        /// <summary>
+        /// 统计整型栅格首波段各像元值出现频数（优先读属性表 VAT，缺失时分块扫描）。
+        /// </summary>
         internal static SortedDictionary<long, long> Frequencies(IRaster raster)
         {
             if (!LayerRendererDialog.IsIntegerRaster(raster))
@@ -58,6 +78,9 @@ namespace GeoAutoWorkflowGIS
             return counts;
         }
 
+        /// <summary>
+        /// 生成整型栅格分类统计表（像元值、像元数、占比%，投影坐标系附带近似面积 km²）。
+        /// </summary>
         internal static DataTable Raster(IRaster raster)
         {
             SortedDictionary<long, long> counts = Frequencies(raster);

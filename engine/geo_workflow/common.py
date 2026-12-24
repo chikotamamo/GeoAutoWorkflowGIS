@@ -1,6 +1,21 @@
+"""地理工作流公共基础库（common.py）。
+
+【所属模块与职责】为全部 Python 流水线提供统一基础设施：任务 JSON 读写、相对路径解析、
+  研究区 AOI 加载（GeoJSON/SHP/BBOX）、自动 UTM 投影网格构建、目录互斥锁、
+  以及 GeoTIFF/JSON/CSV 临时文件原子落盘与 WorkflowResult 契约数据结构。
+【上游谁调用本文件】被 workflow_cli.py 以及同目录 rs_preprocess.py、terrain_reclass.py、
+  gee_export.py、eco_adapter.py、china_eco.py 共同导入复用。
+【本文件向下调用谁】仅调用底层科学计算与 GIS 库（numpy / rasterio / pyproj / shapely / fiona / affine），
+  不向上依赖任何业务模块。
+【核心运行流程】1.read_json/job_path 解析任务输入路径 → 2.load_aoi/build_grid 构建统一投影网格
+  → 3.write_raster/write_json/write_csv 经 atomic_output 原子写入防半截文件 → 4.WorkflowResult 写出 workflow_result.json。
+"""
+
 from __future__ import annotations
 
 import csv
+import ctypes
+import hashlib
 import json
 import math
 import os
@@ -27,6 +42,171 @@ def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def sanitize_remote_error(text: str) -> str:
+    """脱敏远程报错中的查询串、预签名参数、密钥与存储桶 AppID 后缀。"""
+    cleaned = re.sub(r"https?://[^\s'\"<>]+", lambda m: m.group(0).split("?", 1)[0], str(text))
+    cleaned = re.sub(
+        r"([a-z0-9-]+-\d{6,})(\.cos\.)",
+        r"***\2",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(
+        r"(q-signature|x-cos-security-token|q-ak|q-sign-time|q-url-param-list|q-header-list"
+        r"|Secret(?:Key|Id)|TENCENT_SECRET_(?:KEY|ID)|TENCENT_TOKEN|Authorization)=[^\s&'\"<>]+",
+        r"\1=***",
+        cleaned,
+        flags=re.I,
+    )
+    cleaned = re.sub(r"AKID[A-Za-z0-9]{16,}", "AKID***", cleaned)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", cleaned, flags=re.I)
+    return cleaned
+
+
+def _ascii_stage_roots() -> list[Path]:
+    roots: list[Path] = []
+    for base in (
+        os.environ.get("ProgramData") or (r"C:\ProgramData" if os.name == "nt" else ""),
+        os.environ.get("PUBLIC") or (r"C:\Users\Public" if os.name == "nt" else ""),
+        tempfile.gettempdir(),
+        ((os.environ.get("SystemDrive") or "C:") + "\\") if os.name == "nt" else "",
+    ):
+        if base and base.isascii():
+            sub = "GeoAutoWorkflowGIS_rt" if base.rstrip("\\/").endswith(":") else "GeoAutoWorkflowGIS"
+            roots.append(Path(base) / sub)
+    return roots
+
+
+def ensure_ascii_runtime_dir(src_dir: str | Path, tag: str) -> str | None:
+    """确保 PROJ_DATA / GDAL_DATA 为纯 ASCII 目录（含中文路径时一次性缓存复制到公共 ASCII 目录）。"""
+    import shutil
+
+    if not src_dir:
+        return None
+    src = Path(src_dir)
+    if not src.is_dir():
+        return None
+    raw = str(src)
+    if raw.isascii():
+        return raw
+
+    short = _windows_short_path(raw)
+    if short:
+        return short
+
+    # Deterministic fingerprint from relative file names + sizes (instant, avoids full hashing)
+    sig_parts = []
+    for p in sorted(src.rglob("*")):
+        if p.is_file():
+            sig_parts.append(f"{p.relative_to(src).as_posix()}:{p.stat().st_size}")
+    digest = hashlib.sha256("\n".join(sig_parts).encode("utf-8")).hexdigest()[:12]
+    marker_name = ".gaw_stamp"
+
+    for root in _ascii_stage_roots():
+        try:
+            target = root / f"{tag}_{digest}"
+            marker = target / marker_name
+            if marker.is_file() and marker.read_text(encoding="ascii", errors="ignore").strip() == digest:
+                if str(target).isascii():
+                    return str(target)
+            root.mkdir(parents=True, exist_ok=True)
+            staging = root / f".stage_{tag}_{os.getpid()}"
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+            shutil.copytree(src, staging)
+            (staging / marker_name).write_text(digest, encoding="ascii")
+            if target.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+            else:
+                os.replace(staging, target)
+            if marker.is_file() and str(target).isascii():
+                return str(target)
+        except OSError:
+            continue
+    return None
+
+
+def _windows_short_path(path_str: str) -> str | None:
+    if os.name != "nt":
+        return None
+    try:
+        get_short = ctypes.windll.kernel32.GetShortPathNameW
+        get_short.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
+        get_short.restype = ctypes.c_uint
+        needed = get_short(path_str, None, 0)
+        if not needed:
+            return None
+        buf = ctypes.create_unicode_buffer(needed + 1)
+        written = get_short(path_str, buf, len(buf))
+        if written and buf.value and buf.value.isascii() and Path(buf.value).exists():
+            return buf.value
+    except Exception:
+        return None
+    return None
+
+
+def ensure_ascii_ca_bundle(ca_path: str | Path | None) -> str | None:
+    """确保交给 GDAL/libcurl 的 CURL_CA_BUNDLE 为纯 ASCII 路径。
+
+    在中文路径 + Windows GBK 代码页下，GDAL CPLGetConfigOption 读取含中文的
+    CURL_CA_BUNDLE 会返回 GBK 字节，导致 rasterio._env.pyx 按 UTF-8 解码崩溃
+    （UnicodeDecodeError）。若原路径含非 ASCII 字符，优先尝试 8.3 短路径，
+    失败则按内容摘要缓存复制到可写的纯 ASCII 系统/临时目录（兼容中文用户名）。
+    """
+    if not ca_path:
+        return None
+    src = Path(ca_path)
+    if not src.is_file():
+        return None
+    raw = str(src)
+    if raw.isascii():
+        return raw
+
+    short = _windows_short_path(raw)
+    if short:
+        return short
+
+    try:
+        payload = src.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(payload).hexdigest()[:12]
+    filename = f"cacert_{digest}.pem"
+
+    candidates: list[Path] = []
+    for base in (
+        os.environ.get("ProgramData") or (r"C:\ProgramData" if os.name == "nt" else ""),
+        os.environ.get("PUBLIC") or (r"C:\Users\Public" if os.name == "nt" else ""),
+        tempfile.gettempdir(),
+        ((os.environ.get("SystemDrive") or "C:") + "\\") if os.name == "nt" else "",
+    ):
+        if base and base.isascii():
+            sub = "GeoAutoWorkflowGIS_ca" if base.rstrip("\\/").endswith(":") else "GeoAutoWorkflowGIS"
+            candidates.append(Path(base) / sub)
+
+    for directory in candidates:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            target = directory / filename
+            if target.is_file() and target.stat().st_size == len(payload):
+                if hashlib.sha256(target.read_bytes()).hexdigest()[:12] == digest:
+                    return str(target)
+            fd, tmp_name = tempfile.mkstemp(dir=str(directory), prefix=".ca-", suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(payload)
+                os.replace(tmp_path, target)
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            if target.is_file() and str(target).isascii():
+                return str(target)
+        except OSError:
+            continue
+    return None
+
+
 def job_path(config: dict, value: str | Path) -> Path:
     path = Path(value).expanduser()
     return (Path(config.get("_base_dir", Path.cwd())) / path).resolve()
@@ -50,6 +230,7 @@ def _geojson_shapes(document: dict) -> list[BaseGeometry]:
 
 
 def load_aoi(config: dict) -> tuple[BaseGeometry, CRS]:
+    """加载研究区范围（支持 WGS84/自定义 CRS 的 BBOX 或矢量面文件）并校验拓扑有效性。"""
     params = config.get("aoi") or {
         "path": config.get("aoi_path"), "bbox": config.get("bbox"), "crs": config.get("aoi_crs")
     }
@@ -110,6 +291,7 @@ class Grid:
 
 
 def build_grid(config: dict) -> Grid:
+    """根据研究区与目标分辨率构建像素对齐的投影网格（支持 AUTO_UTM 自动分带）。"""
     geometry, source = load_aoi(config)
     target = config.get("target_crs", "AUTO_UTM")
     if str(target).upper() == "AUTO_UTM":
@@ -204,6 +386,7 @@ def write_csv(path: Path, rows: Sequence[dict], columns: Sequence[str]) -> None:
 
 def write_raster(path: Path, data: np.ndarray, crs: rasterio.crs.CRS, transform: Affine,
                  nodata: float | int, descriptions: Sequence[str] = ()) -> None:
+    """以 DEFLATE 压缩、分块、按需 BigTIFF 方式原子写出 GeoTIFF 栅格。"""
     bands = data[np.newaxis, ...] if data.ndim == 2 else data
     count, height, width = bands.shape
     with atomic_output(path, suffix=".tif") as temporary:

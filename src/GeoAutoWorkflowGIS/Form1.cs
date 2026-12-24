@@ -1,4 +1,19 @@
-﻿using System;
+﻿/* ============================================================================
+ * 文件名：Form1.cs
+ * 【所属模块与职责】桌面端主窗体（业务入口与事件中枢），负责地图文档/矢量/栅格/表格加载、
+ *   浏览量测、主图与鹰眼联动、图层目录右键菜单、顶部 7 组菜单事件绑定，以及各子功能窗体调度。
+ *   注：axToolbarControl1 内部 ArcGIS 工具图标受 ArcObjects 机制约束须在 Form1_Load 中调用 RemoveAll() + AddItem() 动态加载。
+ * 【上游谁调用本文件】由 Program.cs 的 RunDesktop() 启动并显示（也可携带演示启动参数调用 ApplyDemoStartup）。
+ * 【本文件向下调用谁】
+ *   - 渲染/统计/质检/表格：LayerRendererDialog、CategoryStatistics、DataQualityCheckDialog、ProjectDialogs；
+ *   - 矢量编辑：Editing\EngineEditService；
+ *   - 桌面生态四步：Eco\EcoClipDialog、EcoReclassDialog、EcoWeightedOverlayDialog → EcoRasterService；
+ *   - Python 自动化工作台：Workflow\ChinaEcoWorkbenchForm、WorkflowWorkbenchForm、DataSourceSettingsDialog、RasterAutoLoader。
+ * 【核心运行流程】1.绑定 ArcGIS 运行时并 InitializeComponent() → 2.Form1_Load 联动目录/工具栏并绑定 7 组菜单事件
+ *   → 3.尝试自动加载 World.mxd 示例图 → 4.响应菜单或右键点击，调用对应对话框/服务并用 RasterAutoLoader 回图。
+ * ============================================================================ */
+
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -58,8 +73,8 @@ namespace GeoAutoWorkflowGIS
 
             ConfigureToolbar(); // 重新配置工具栏，避免沿用模板中不确定的按钮组合。
             BuildLayerContextMenu(); // 创建目录图层右键菜单。
-            BuildAnalysisMenus(); // 向主菜单添加查询、统计、检查和帮助入口。
-            WireMenuCommands(); // 为现有工具栏式菜单项绑定实际功能。
+            ConfigureEditing(); // 绑定设计器“数据编辑”菜单项与撤销/恢复状态逻辑。
+            WireMenuCommands(); // 为设计器中全部 7 组顶部菜单项绑定实际点击与展开事件。
 
             axMapControl1.OnExtentUpdated += axMapControl1_OnExtentUpdated; // 主地图范围变化时同步鹰眼矩形。
             axMapControl2.OnMouseDown += axMapControl2_OnMouseDown;
@@ -131,17 +146,16 @@ namespace GeoAutoWorkflowGIS
         }
 
         /// <summary>
-        /// 为设计器中已有的菜单项绑定实际事件，主要是地图控制与要素操作。
+        /// 为 Form1.Designer.cs 中声明的全部顶部菜单项绑定点击与下拉展开事件（不动态增删菜单，避免重复）。
         /// </summary>
         private void WireMenuCommands()
         {
             放大地图ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapZoomInTool", true); };
             缩小地图ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapZoomOutTool", true); };
-            ToolStripItemCollection mapItems = 地图控制ToolStripMenuItem.DropDownItems;
-            mapItems.Insert(2, new ToolStripMenuItem("平移", null, delegate { ActivateCommand("esriControls.ControlsMapPanTool", true); }));
-            mapItems.Insert(3, new ToolStripMenuItem("全图显示", null, delegate { ActivateCommand("esriControls.ControlsMapFullExtentCommand", false); }));
-            mapItems.Insert(4, new ToolStripMenuItem("上一视图", null, delegate { ActivateCommand("esriControls.ControlsMapZoomToLastExtentBackCommand", false); }));
-            mapItems.Insert(5, new ToolStripMenuItem("下一视图", null, delegate { ActivateCommand("esriControls.ControlsMapZoomToLastExtentForwardCommand", false); }));
+            平移ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapPanTool", true); };
+            全图显示ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapFullExtentCommand", false); };
+            上一视图ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapZoomToLastExtentBackCommand", false); };
+            下一视图ToolStripMenuItem.Click += delegate { ActivateCommand("esriControls.ControlsMapZoomToLastExtentForwardCommand", false); };
             地图控制ToolStripMenuItem.DropDownOpening += delegate
             {
                 移动图层ToolStripMenuItem.Enabled = 移除图层ToolStripMenuItem.Enabled = contextLayer != null;
@@ -158,18 +172,32 @@ namespace GeoAutoWorkflowGIS
             移至顶层ToolStripMenuItem.Click += delegate { MoveLayerToBoundary(true); };
             移至底层ToolStripMenuItem.Click += delegate { MoveLayerToBoundary(false); };
             移除图层ToolStripMenuItem.Click += RemoveContextLayer;
-            ToolStripItemCollection eco = 生态敏感性分析ToolStripMenuItem.DropDownItems;
-            eco.Add("1. 生态因子图像裁剪...", null, delegate { RunEco(new EcoClipDialog(axMapControl1.Map)); });
-            eco.Add("2. 生态因子重分类（5级自定义）...", null, delegate { RunEco(new EcoReclassDialog(axMapControl1.Map)); });
-            eco.Add("3. 生态因子加权评价（权重和=1）...", null, delegate { RunEco(new EcoWeightedOverlayDialog(axMapControl1.Map)); });
-            eco.Add("4. 综合结果重分类与成图...", null, delegate { RunEco(new EcoReclassDialog(axMapControl1.Map, null, true)); });
-            eco.Add(new ToolStripSeparator());
-            eco.Add("中国五因子自动化工作台（全国双尺度/AHP）...", null, delegate { OpenChinaEcoWorkbench(); });
-            eco.Add("遥感与地形预处理工作台（手动批处理）...", null, delegate { OpenWorkflowWorkbench(false); });
-            eco.Add("数据源与缓存设置（离线/云端 COS）...", null, delegate { OpenDataSourceSettings(); });
-            eco.Add("检查 Python 扩展环境...", null, delegate { OpenWorkflowWorkbench(true); });
+
+            唯一值渲染ToolStripMenuItem.Click += delegate { OpenLayerRenderer(LayerRenderMode.UniqueValue); };
+            分级色彩ToolStripMenuItem.Click += delegate { OpenLayerRenderer(LayerRenderMode.GraduatedColor); };
+            点密度渲染ToolStripMenuItem.Click += delegate { OpenLayerRenderer(LayerRenderMode.DotDensity); };
+            栅格灰度拉伸ToolStripMenuItem.Click += delegate { OpenLayerRenderer(LayerRenderMode.GrayscaleStretch); };
+
+            SQL属性查询ToolStripMenuItem.Click += RunSqlQuery;
+            分类统计与柱状图ToolStripMenuItem.Click += RunCategoryStatistics;
+            数据质量与拓扑检查ToolStripMenuItem.Click += RunDataQualityCheck;
+
+            生态因子图像裁剪ToolStripMenuItem.Click += delegate { RunEco(new EcoClipDialog(axMapControl1.Map)); };
+            生态因子重分类ToolStripMenuItem.Click += delegate { RunEco(new EcoReclassDialog(axMapControl1.Map)); };
+            生态因子加权评价ToolStripMenuItem.Click += delegate { RunEco(new EcoWeightedOverlayDialog(axMapControl1.Map)); };
+            综合结果重分类与成图ToolStripMenuItem.Click += delegate { RunEco(new EcoReclassDialog(axMapControl1.Map, null, true)); };
+            中国五因子自动化工作台ToolStripMenuItem.Click += delegate { OpenChinaEcoWorkbench(); };
+            遥感与地形预处理工作台ToolStripMenuItem.Click += delegate { OpenWorkflowWorkbench(false); };
+            数据源与缓存设置ToolStripMenuItem.Click += delegate { OpenDataSourceSettings(); };
+            检查Python扩展环境ToolStripMenuItem.Click += delegate { OpenWorkflowWorkbench(true); };
+
+            操作说明ToolStripMenuItem.Click += ShowQuickHelp;
+            关于ToolStripMenuItem.Click += ShowAbout;
         }
 
+        /// <summary>
+        /// 统一弹出生态敏感性桌面步骤对话框；执行成功后自动将生成的 TIFF 加载回主地图。
+        /// </summary>
         private void RunEco(EcoDialog dialog)
         {
             using (dialog)
@@ -179,6 +207,9 @@ namespace GeoAutoWorkflowGIS
             }
         }
 
+        /// <summary>
+        /// 复用 Workflow 模块的 RasterAutoLoader 将生态分析结果按渲染提示（连续/分类）自动加载并同步鹰眼。
+        /// </summary>
         private void LoadEcoResult(string path, string hint, string[] labels)
         {
             var item = new WorkflowLayerOutput { Path = path, RenderHint = hint, ClassLabels = labels,
@@ -192,9 +223,13 @@ namespace GeoAutoWorkflowGIS
         private EngineEditService edits;
         private ICommand undoCommand, redoCommand;
 
-        private ToolStripItem AddEditAction(ToolStripMenuItem menu, string title, Action action)
+        /// <summary>
+        /// 为“数据编辑”下拉项绑定统一异常捕获与地图刷新包装逻辑。
+        /// </summary>
+        private void BindEditAction(ToolStripItem item, Action action)
         {
-            return menu.DropDownItems.Add(title, null, delegate
+            string title = item.Text;
+            item.Click += delegate
             {
                 try
                 {
@@ -202,40 +237,41 @@ namespace GeoAutoWorkflowGIS
                     RefreshMapAndToc();
                 }
                 catch (Exception error) { MessageBox.Show(this, error.Message, title); }
-            });
+            };
         }
 
-        private void ConfigureEditing(ToolStripMenuItem menu)
+        /// <summary>
+        /// 初始化 EngineEditService，绑定设计器“数据编辑”菜单项、状态联动与关闭前保存提示。
+        /// </summary>
+        private void ConfigureEditing()
         {
             edits = new EngineEditService();
-            ToolStripItem start = AddEditAction(menu, "开始编辑", delegate { edits.Start(axMapControl1.Map, contextLayer); });
-            AddEditAction(menu, "选择要素", delegate { ActivateCommand("esriControls.ControlsEditingEditTool", true); });
-            AddEditAction(menu, "新增要素", delegate
+            BindEditAction(开始编辑ToolStripMenuItem, delegate { edits.Start(axMapControl1.Map, contextLayer); });
+            BindEditAction(选择要素ToolStripMenuItem, delegate { ActivateCommand("esriControls.ControlsEditingEditTool", true); });
+            BindEditAction(新增要素ToolStripMenuItem, delegate
             {
                 edits.SetSketchTask(false);
                 ActivateCommand("esriControls.ControlsEditingSketchTool", true);
             });
-            AddEditAction(menu, "编辑节点（修改边界）", delegate
+            BindEditAction(编辑节点ToolStripMenuItem, delegate
             {
                 edits.SetSketchTask(true);
                 ActivateCommand("esriControls.ControlsEditingEditTool", true);
             });
-            AddEditAction(menu, "合并选中要素", edits.Merge);
-            AddEditAction(menu, "删除选中要素", edits.Delete);
-            AddEditAction(menu, "编辑属性...", delegate { edits.Attributes(this); });
-            menu.DropDownItems.Add(new ToolStripSeparator());
-            ToolStripItem undo = AddEditAction(menu, "撤销", delegate { undoCommand.OnClick(); });
-            ToolStripItem redo = AddEditAction(menu, "恢复", delegate { redoCommand.OnClick(); });
-            menu.DropDownItems.Add(new ToolStripSeparator());
-            AddEditAction(menu, "保存编辑", edits.Save);
-            AddEditAction(menu, "结束编辑", delegate { edits.End(this); });
-            menu.DropDownOpening += delegate
+            BindEditAction(合并选中要素ToolStripMenuItem, edits.Merge);
+            BindEditAction(删除选中要素ToolStripMenuItem, edits.Delete);
+            BindEditAction(编辑属性ToolStripMenuItem, delegate { edits.Attributes(this); });
+            BindEditAction(撤销ToolStripMenuItem, delegate { undoCommand.OnClick(); });
+            BindEditAction(恢复ToolStripMenuItem, delegate { redoCommand.OnClick(); });
+            BindEditAction(保存编辑ToolStripMenuItem, edits.Save);
+            BindEditAction(结束编辑ToolStripMenuItem, delegate { edits.End(this); });
+            数据编辑ToolStripMenuItem.DropDownOpening += delegate
             {
                 bool editing = edits.Editing;
-                foreach (ToolStripItem item in menu.DropDownItems) item.Enabled = editing;
-                start.Enabled = edits.CanStart;
-                undo.Enabled = editing && undoCommand != null && undoCommand.Enabled;
-                redo.Enabled = editing && redoCommand != null && redoCommand.Enabled;
+                foreach (ToolStripItem item in 数据编辑ToolStripMenuItem.DropDownItems) item.Enabled = editing;
+                开始编辑ToolStripMenuItem.Enabled = edits.CanStart;
+                撤销ToolStripMenuItem.Enabled = editing && undoCommand != null && undoCommand.Enabled;
+                恢复ToolStripMenuItem.Enabled = editing && redoCommand != null && redoCommand.Enabled;
             };
             FormClosing += delegate(object sender, FormClosingEventArgs args)
             {
@@ -290,33 +326,8 @@ namespace GeoAutoWorkflowGIS
         }
 
         /// <summary>
-        /// 在地图控制和生态敏感性评价之间插入渲染、编辑、查询菜单。
+        /// 打开统一图层渲染配置窗口，支持矢量与栅格四种符号化方式。
         /// </summary>
-        private void BuildAnalysisMenus()
-        {
-            ToolStripMenuItem renderTopMenu = new ToolStripMenuItem("图层渲染");
-            renderTopMenu.DropDownItems.Add("唯一值渲染...", null, delegate { OpenLayerRenderer(LayerRenderMode.UniqueValue); });
-            renderTopMenu.DropDownItems.Add("分级色彩...", null, delegate { OpenLayerRenderer(LayerRenderMode.GraduatedColor); });
-            renderTopMenu.DropDownItems.Add("点密度渲染...", null, delegate { OpenLayerRenderer(LayerRenderMode.DotDensity); });
-            renderTopMenu.DropDownItems.Add("栅格灰度拉伸...", null, delegate { OpenLayerRenderer(LayerRenderMode.GrayscaleStretch); });
-            menuStrip1.Items.Insert(2, renderTopMenu);
-
-            ToolStripMenuItem editMenu = new ToolStripMenuItem("数据编辑");
-            ConfigureEditing(editMenu);
-            menuStrip1.Items.Insert(3, editMenu);
-
-            ToolStripMenuItem dataMenu = new ToolStripMenuItem("查询与统计"); // 创建查询与统计主菜单。
-            dataMenu.DropDownItems.Add("SQL 属性查询...", null, RunSqlQuery); // 创建 SQL 查询命令。
-            dataMenu.DropDownItems.Add("分类统计与柱状图...", null, RunCategoryStatistics); // 创建分类统计命令。
-            dataMenu.DropDownItems.Add("数据质量与拓扑检查（高阶）...", null, RunDataQualityCheck); // 创建数据检查命令。
-            menuStrip1.Items.Insert(4, dataMenu); // 将菜单加入主菜单栏。
-
-            ToolStripMenuItem helpMenu = new ToolStripMenuItem("帮助"); // 创建帮助菜单。
-            helpMenu.DropDownItems.Add("操作说明", null, ShowQuickHelp); // 创建快速帮助命令。
-            helpMenu.DropDownItems.Add("关于", null, ShowAbout); // 创建关于命令。
-            menuStrip1.Items.Add(helpMenu); // 将帮助菜单加入主菜单栏。
-        }
-
         private void OpenLayerRenderer(LayerRenderMode mode, ILayer preselected = null)
         {
             try
@@ -332,6 +343,9 @@ namespace GeoAutoWorkflowGIS
             }
         }
 
+        /// <summary>
+        /// 打开（或激活已打开的）V2 中国地区五因子生态敏感性自动化评价工作台。
+        /// </summary>
         private void OpenChinaEcoWorkbench()
         {
             try
@@ -355,6 +369,9 @@ namespace GeoAutoWorkflowGIS
             }
         }
 
+        /// <summary>
+        /// 打开数据源与本地切片缓存设置对话框（切换离线包/公开 URL/私有 COS）。
+        /// </summary>
         private void OpenDataSourceSettings()
         {
             try
@@ -372,6 +389,9 @@ namespace GeoAutoWorkflowGIS
             }
         }
 
+        /// <summary>
+        /// 打开（或激活）通用自动化批处理工作台，可选启动时立即检查 Python 环境。
+        /// </summary>
         private void OpenWorkflowWorkbench(bool checkEnvironment)
         {
             try
@@ -419,6 +439,9 @@ namespace GeoAutoWorkflowGIS
             catch (Exception error) { MessageBox.Show(this, error.Message, "加载演示数据"); }
         }
 
+        /// <summary>
+        /// 将主地图当前全部图层逆序同步到鹰眼地图，确保工作流新加载图层在鹰眼中同步显示。
+        /// </summary>
         private void SyncWorkflowOverview()
         {
             IMap main = axMapControl1.Map;
@@ -855,6 +878,9 @@ namespace GeoAutoWorkflowGIS
             catch (Exception ex) { MessageBox.Show(this, "分类统计失败：" + ex.Message, "错误"); }
         }
 
+        /// <summary>
+        /// 弹出数据质量与拓扑检查对话框，检查空几何、自相交、面重叠、重复编号和数值越界。
+        /// </summary>
         private void RunDataQualityCheck(object sender, EventArgs e)
         {
             using (DataQualityCheckDialog dialog = new DataQualityCheckDialog(axMapControl1.Map, RefreshMapAndToc))

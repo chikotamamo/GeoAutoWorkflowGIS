@@ -1,3 +1,15 @@
+﻿/* ============================================================================
+ * 文件名：Eco\EcoRasterService.cs
+ * 【所属模块与职责】桌面端生态敏感性栅格计算核心服务（纯 ArcObjects 实现，不依赖 Python），
+ *   提供按面裁剪、5 级自定义重分类、多因子加权叠加与栅格极值读取；若无 Spatial Analyst 扩展许可，
+ *   重分类与加权叠加自动无缝降级为 256×256 像元块（PixelBlock）原生算法。
+ * 【上游谁调用本文件】由 EcoClipDialog、EcoReclassDialog、EcoWeightedOverlayDialog 的 Execute()/ReadRange() 调用。
+ * 【本文件向下调用谁】在独立 STA 线程中调用 ArcObjects DataManagementTools.Clip、SpatialAnalystTools.Reclassify /
+ *   WeightedSum，或在无许可时直接调用 RasterWorkspaceFactory / IRasterCursor / IRasterEdit 分块读写 GeoTIFF。
+ * 【核心运行流程】1.校验输入输出路径与网格一致性 → 2.尝试检出 Spatial Analyst 许可运行标准 GP 工具
+ *   → 3.无许可时回退为 256×256 分块像元运算 → 4.整型重分类结果关闭后构建 VAT 属性表以支持唯一值着色。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -29,11 +41,17 @@ namespace GeoAutoWorkflowGIS.Eco
         public double Weight;
     }
 
+    /// <summary>
+    /// 桌面端生态敏感性栅格处理服务（裁剪 / 重分类 / 加权叠加 / 极值统计，含无许可像素块回退）。
+    /// </summary>
     internal static class EcoRasterService
     {
         private const esriLicenseExtensionCode Spatial = esriLicenseExtensionCode.esriLicenseExtensionCodeSpatialAnalyst;
         private const float ScoreNoData = -9999f;
 
+        /// <summary>
+        /// 按矢量面边界几何裁剪栅格数据并输出为 GeoTIFF（独立 STA 线程执行防重入）。
+        /// </summary>
         internal static void ClipRasterByMask(string rasterPath, string maskShpPath, string outputTifPath)
         {
             Prepare(outputTifPath, rasterPath);
@@ -122,6 +140,9 @@ namespace GeoAutoWorkflowGIS.Eco
             }
         }
 
+        /// <summary>
+        /// 根据最小/最大值等间距生成默认 5 级敏感性重分类规则（1 极低敏感 ～ 5 高敏感）。
+        /// </summary>
         internal static List<ReclassRule> BuildDefaultFiveClassRules(double minVal, double maxVal, bool isFinalResult)
         {
             string[] labels = { "极低敏感", "低敏感", "中敏感", "中高敏感", "高敏感" };
@@ -138,6 +159,9 @@ namespace GeoAutoWorkflowGIS.Eco
             return !Double.IsNaN(value) && !Double.IsInfinity(value);
         }
 
+        /// <summary>
+        /// 将连续或分类栅格按区间规则重分类为 1–5 整型等级（优先 Spatial Analyst，无许可回退像元块算法）。
+        /// </summary>
         internal static void ReclassifyRaster(string inputTifPath, IList<ReclassRule> rules, string outputTifPath,
             bool forcePixelBlockFallback = false)
         {
@@ -166,6 +190,9 @@ namespace GeoAutoWorkflowGIS.Eco
             });
         }
 
+        /// <summary>
+        /// 对至少两个同网格因子栅格执行权重和=1 的加权叠加，输出浮点敏感性得分栅格。
+        /// </summary>
         internal static void WeightedOverlayRasters(IList<WeightedFactorItem> items, string outputTifPath,
             bool forcePixelBlockFallback = false)
         {
@@ -189,6 +216,9 @@ namespace GeoAutoWorkflowGIS.Eco
             });
         }
 
+        /// <summary>
+        /// 分块扫描单波段栅格全部有效像元，返回 [最小值, 最大值] 用于生成默认分级表。
+        /// </summary>
         internal static double[] ReadRasterMinMax(string tifPath)
         {
             double min = Double.PositiveInfinity, max = Double.NegativeInfinity;

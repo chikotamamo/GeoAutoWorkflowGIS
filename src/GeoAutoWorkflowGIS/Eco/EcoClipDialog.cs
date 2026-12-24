@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：Eco\EcoClipDialog.cs
+ * 【所属模块与职责】生态敏感性桌面四步法的公共对话框基类（EcoDialog）与第 1 步“图像裁剪”弹窗（EcoClipDialog）。
+ *   EcoDialog 统一提供输入图层/文件选择、输出 TIFF 路径设置、覆盖确认、等待光标与异常弹窗。
+ * 【上游谁调用本文件】由 Form1.WireMenuCommands() 中“生态敏感性评价 → 1. 生态因子图像裁剪...”创建，
+ *   并由同目录 EcoReclassDialog、EcoWeightedOverlayDialog 继承复用。
+ * 【本文件向下调用谁】点击“执行”后调用抽象方法 Execute()；EcoClipDialog 调用 EcoRasterService.ClipRasterByMask()。
+ * 【核心运行流程】1.收集地图内面边界/栅格图层或本地浏览文件 → 2.校验输出 .tif 路径与覆盖提示
+ *   → 3.调用子类 Execute() 生成 TIFF → 4.返回 DialogResult.OK，交由 Form1.LoadEcoResult() 自动加载回地图。
+ * ============================================================================ */
+
 using System;
 using System.Drawing;
 using System.IO;
@@ -9,6 +20,9 @@ using Path = System.IO.Path;
 
 namespace GeoAutoWorkflowGIS.Eco
 {
+    /// <summary>
+    /// 生态敏感性桌面四步法共用窗体基类，封装数据下拉框、输出路径与执行包装。
+    /// </summary>
     // 三个步骤共用文件选择、输出确认和错误提示。
     internal abstract class EcoDialog : Form
     {
@@ -131,6 +145,9 @@ namespace GeoAutoWorkflowGIS.Eco
         }
     }
 
+    /// <summary>
+    /// 生态敏感性评价第 1 步：按矢量面边界裁剪生态因子栅格对话框。
+    /// </summary>
     internal sealed class EcoClipDialog : EcoDialog
     {
         private readonly ComboBox boundary, raster;

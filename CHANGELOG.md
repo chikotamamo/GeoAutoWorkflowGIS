@@ -2,6 +2,25 @@
 
 All notable changes to **GeoAutoWorkflowGIS** are documented in this file.
 
+## [1.0.1] - 2026-12-24
+
+### Fixed
+- **Portable Engine Chinese-Path & COS HTTPS Fix**:
+  - Fixed `UnicodeDecodeError` in `rasterio` when `CURL_CA_BUNDLE`, `PROJ_DATA`, or `GDAL_DATA` resided under non-ASCII (e.g., Chinese) directories on Windows GBK code pages by adding `ensure_ascii_ca_bundle()` and `ensure_ascii_runtime_dir()` in `engine/geo_workflow/common.py` and wiring them in `engine/workflow_cli.py` and `engine/geo_workflow/china_eco.py`.
+  - Added `EnsureAsciiPortableExe()` in `PythonWorkflowRunner.cs` so the C# host stages `engine_bin/` into a writable ASCII directory when launched from a non-ASCII path, avoiding Windows SChannel / `libcurl` certificate-path failures and PyInstaller nested-subprocess inheritance.
+  - Sanitized host GIS/TLS environment variables (`PROJ_LIB`, `PROJ_DATA`, `GDAL_DATA`, `GDAL_DRIVER_PATH`, `GDAL_CONFIG_FILE`, `PROJ_NETWORK`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, `PYTHONHOME`, `PYTHONPATH`, `PYTHONUSERBASE`) in portable mode while preserving system `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`.
+  - Added `sanitize_remote_error()` and `_classify_remote_error()` to surface clear, redacted failure causes (HTTP 401/403/404, SSL/TLS, proxy, timeout, network, or encoding) instead of swallowing remote raster exceptions.
+  - Updated `engine/geo_workflow/cos_client.py:load_credentials()` to accept both new JSON key names (`Bucket`/`Region`/`SecretId`/`SecretKey`/`Token`) and legacy environment-style key names (`COS_BUCKET`/`COS_REGION`/`TENCENT_SECRET_ID`/`TENCENT_SECRET_KEY`/`TENCENT_TOKEN`).
+- **Installer Script Line Endings**:
+  - Normalized hybrid `install.cmd` / `uninstall.cmd` generation to strict CRLF line endings.
+
+### Changed
+- **VS2010 Designer Menu Alignment**:
+  - Moved all 7 top-level menu groups and dropdown items into `Form1.Designer.cs` with direct event binding in `Form1.cs`, eliminating duplicate dynamic menu construction while preserving `Form1.resx` and the `GeoAutoWorkflowGIS` brand.
+- **Documentation & Version Bump**:
+  - Added structured 4-part call-chain header comments across core C# and Python source files for maintainability.
+  - Bumped assembly version to `1.0.1.0` and updated release filenames in `README.md` and `docs/LAB_DEMO_CHECKLIST.md`.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added

@@ -1,3 +1,19 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\ChinaEcoWorkbenchForm.cs
+ * 【所属模块与职责】V2 中国地区五因子生态敏感性自动化评价工作台窗体，按“研究范围提取 →
+ *   五因子 1–5 级重分类 → AHP/自定义加权综合评价与成图”三板块组织全国双尺度（100m / 1km）分析。
+ * 【上游谁调用本文件】由 Form1.OpenChinaEcoWorkbench()（菜单“中国五因子自动化工作台”）创建并激活；
+ *   Program.SelfTestChina() 也会调用 RunHeadlessSelfTest() 做无头契约自检。
+ * 【本文件向下调用谁】
+ *   - 资源与配置：WorkflowRuntimeSettings 读取 engine\assets\china_admin_tree.json 与默认规则 JSON，
+ *     可弹出 DataSourceSettingsDialog 切换离线包/公开 HTTPS/私有 COS；
+ *   - 进程调度：序列化 job_*.json → PythonWorkflowRunner.RunWorkflow()/ComputeAhp()
+ *     → engine\workflow_cli.py（或 engine_bin\geo_workflow_engine.exe）→ geo_workflow\china_eco.py；
+ *   - 地图回载：回调 Form1 传入的 RasterAutoLoader.LoadWorkflowLayers() 把结果边界与栅格自动加载回主图。
+ * 【核心运行流程】1.选择全国四级行政区或 BBOX 并构造任务 JSON → 2.后台线程调用 PythonWorkflowRunner 分步或三步联跑
+ *   → 3.解析 workflow_result.json 展示统计指标表与实时日志 → 4.加载核心成果图层并支持导出统计 CSV 与 300dpi 出图。
+ * ============================================================================ */
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -809,6 +825,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             return job;
         }
 
+        /// <summary>
+        /// 按当前选项卡阶段或“三步联跑”模式序列化 job_*.json，在后台线程通过 PythonWorkflowRunner 调起引擎。
+        /// </summary>
         private void ExecuteSelectedStage(bool runAll)
         {
             if (isRunning) return;
@@ -863,6 +882,9 @@ namespace GeoAutoWorkflowGIS.Workflow
             worker.Start();
         }
 
+        /// <summary>
+        /// 引擎返回 UI 线程后更新运行目录缓存、填充统计指标表并回调 RasterAutoLoader 加载核心交付图层。
+        /// </summary>
         private void OnExecutionFinished(string pipeline, string runDir, WorkflowExecutionOutcome outcome)
         {
             isRunning = false;

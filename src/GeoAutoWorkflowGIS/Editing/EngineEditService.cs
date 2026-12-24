@@ -1,3 +1,14 @@
+﻿/* ============================================================================
+ * 文件名：Editing\EngineEditService.cs
+ * 【所属模块与职责】ArcObjects 矢量编辑核心服务，封装单层编辑会话管理、目标层与草图任务切换、
+ *   合并要素、删除要素、属性编辑、撤销/恢复事务操作及保存/结束编辑保护。
+ * 【上游谁调用本文件】由 Form1.ConfigureEditing() 实例化，响应顶部“数据编辑”全部菜单命令及窗体关闭保护。
+ * 【本文件向下调用谁】调用 ArcObjects 单例 EngineEditorClass（与 axToolbarControl1 编辑工具栏共用会话），
+ *   编辑属性时弹出同目录 SimpleAttributeEditDialog。
+ * 【核心运行流程】1.Start 开启工作空间编辑并启用 Undo/Redo → 2.SetSketchTask/Merge/Delete/Attributes 在事务内修改
+ *   → 3.Save 停止保存并原地重开会话 → 4.End 在窗体关闭或结束编辑时询问是否保存未提交修改。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -9,6 +20,9 @@ using ESRI.ArcGIS.Geometry;
 
 namespace GeoAutoWorkflowGIS.Editing
 {
+    /// <summary>
+    /// 矢量要素编辑会话与事务服务（与工具栏共用 EngineEditor 单例）。
+    /// </summary>
     internal sealed class EngineEditService
     {
         // EngineEditor 是 ArcObjects 单例，目标层与任务始终从工具栏共用的编辑器读取。
@@ -17,6 +31,9 @@ namespace GeoAutoWorkflowGIS.Editing
         public bool Editing { get { return editor.EditState == esriEngineEditState.esriEngineStateEditing; } }
         public bool CanStart { get { return editor.EditState == esriEngineEditState.esriEngineStateNotEditing; } }
 
+        /// <summary>
+        /// 开启目标矢量图层所在工作空间的编辑会话，并启用撤销/恢复栈。
+        /// </summary>
         public void Start(IMap map, ILayer preferred)
         {
             if (!CanStart) return;
@@ -89,6 +106,9 @@ namespace GeoAutoWorkflowGIS.Editing
             }
         }
 
+        /// <summary>
+        /// 将多个选中的线/面要素做拓扑 Union 合并（保留首个要素属性并删除其余要素）。
+        /// </summary>
         public void Merge()
         {
             IFeatureLayer layer = Target();

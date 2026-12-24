@@ -1,3 +1,15 @@
+﻿/* ============================================================================
+ * 文件名：Workflow\WorkflowWorkbenchForm.cs
+ * 【所属模块与职责】手动批处理“自动化处理工作台”窗体（界面构建与交互部分，业务逻辑见同目录 .Jobs.cs），
+ *   涵盖三条流水线选项卡：遥感批量预处理与 NDVI、地形与地类重分类、生态敏感性五因子评价（传统/对齐/AHP）。
+ * 【上游谁调用本文件】由 Form1.OpenWorkflowWorkbench()（菜单“遥感与地形预处理工作台 / 检查 Python 扩展环境”）创建，
+ *   亦被 Program.SelfTestWorkbench() 调用进行预设与 AHP 自检。
+ * 【本文件向下调用谁】依赖同 Partial 类的 WorkflowWorkbenchForm.Jobs.cs 执行任务构建、后台调度与结果呈现；
+ *   通过 WorkflowRuntimeSettings 与 PythonWorkflowRunner 调起 engine\workflow_cli.py。
+ * 【核心运行流程】1.构建顶部环境栏、三大流水线输入页与底部日志/指标/图层页 → 2.支持编辑 5×5 AHP 互反判断矩阵并防抖校验
+ *   → 3.按钮点击事件交由 WorkflowWorkbenchForm.Jobs.cs 序列化 job.json 并后台执行 → 4.完成后自动回载勾选图层。
+ * ============================================================================ */
+
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -7,6 +19,9 @@ using System.Windows.Forms;
 
 namespace GeoAutoWorkflowGIS.Workflow
 {
+    /// <summary>
+    /// 手动批处理工作台主窗体（partial：本文件负责 UI 布局、AHP 矩阵互反联动与输入校验控件）。
+    /// </summary>
     public sealed partial class WorkflowWorkbenchForm : Form
     {
         private static readonly string[] Pipelines = { "rs-preprocess", "terrain-reclass", "eco-evaluate" };
